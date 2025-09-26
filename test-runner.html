@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrowserBase Test Runner</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .test-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+        }
+        .test-button:hover {
+            background: #0056b3;
+        }
+        .test-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .results {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status.running {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+        .status.completed {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 BrowserBase Test Runner</h1>
+        <p>Automated test suite for BrowserBase integration.</p>
+        
+        <div id="status" class="status">Ready to run tests</div>
+        
+        <button id="runTests" class="test-button">Run All Tests</button>
+        <button id="runQuickTest" class="test-button">Quick Test</button>
+        <button id="clearResults" class="test-button">Clear Results</button>
+        
+        <div id="results" class="results" style="display: none;"></div>
+    </div>
+
+    <script src="test-browserbase.js"></script>
+    <script>
+        const statusDiv = document.getElementById('status');
+        const resultsDiv = document.getElementById('results');
+        const runTestsBtn = document.getElementById('runTests');
+        const runQuickTestBtn = document.getElementById('runQuickTest');
+        const clearResultsBtn = document.getElementById('clearResults');
+
+        let tester = null;
+
+        function updateStatus(message, type = 'running') {
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+        }
+
+        function showResults(content) {
+            resultsDiv.style.display = 'block';
+            resultsDiv.textContent = content;
+        }
+
+        function clearResults() {
+            resultsDiv.style.display = 'none';
+            resultsDiv.textContent = '';
+            updateStatus('Ready to run tests');
+        }
+
+        async function runAllTests() {
+            const apiKey = localStorage.getItem('browserbase_api_key');
+            const projectId = localStorage.getItem('browserbase_project_id');
+            
+            if (!apiKey || !projectId) {
+                updateStatus('❌ Please configure API Key and Project ID first', 'error');
+                showResults('Error: API Key and Project ID must be configured.\n\nPlease go to the main test page and save your credentials.');
+                return;
+            }
+
+            updateStatus('🚀 Running all tests...', 'running');
+            showResults('Starting test suite...\n\n');
+
+            try {
+                tester = new BrowserBaseTestSuite();
+                tester.setCredentials(apiKey, projectId);
+                
+                // Override console.log to capture output
+                const originalLog = console.log;
+                let logOutput = '';
+                console.log = (...args) => {
+                    logOutput += args.join(' ') + '\n';
+                    originalLog(...args);
+                };
+
+                await tester.runAllTests();
+                await tester.cleanup();
+
+                // Restore console.log
+                console.log = originalLog;
+
+                updateStatus('✅ All tests completed!', 'completed');
+                showResults(logOutput);
+                
+            } catch (error) {
+                updateStatus('❌ Tests failed', 'error');
+                showResults(`Test suite failed: ${error.message}\n\n${error.stack}`);
+            }
+        }
+
+        async function runQuickTest() {
+            const apiKey = localStorage.getItem('browserbase_api_key');
+            const projectId = localStorage.getItem('browserbase_project_id');
+            
+            if (!apiKey || !projectId) {
+                updateStatus('❌ Please configure API Key and Project ID first', 'error');
+                showResults('Error: API Key and Project ID must be configured.\n\nPlease go to the main test page and save your credentials.');
+                return;
+            }
+
+            updateStatus('⚡ Running quick test...', 'running');
+            showResults('Running quick connection test...\n\n');
+
+            try {
+                tester = new BrowserBaseTestSuite();
+                tester.setCredentials(apiKey, projectId);
+                
+                // Override console.log to capture output
+                const originalLog = console.log;
+                let logOutput = '';
+                console.log = (...args) => {
+                    logOutput += args.join(' ') + '\n';
+                    originalLog(...args);
+                };
+
+                await tester.testConnection();
+
+                // Restore console.log
+                console.log = originalLog;
+
+                updateStatus('✅ Quick test completed!', 'completed');
+                showResults(logOutput);
+                
+            } catch (error) {
+                updateStatus('❌ Quick test failed', 'error');
+                showResults(`Quick test failed: ${error.message}\n\n${error.stack}`);
+            }
+        }
+
+        // Event listeners
+        runTestsBtn.addEventListener('click', runAllTests);
+        runQuickTestBtn.addEventListener('click', runQuickTest);
+        clearResultsBtn.addEventListener('click', clearResults);
+
+        // Check if credentials are available
+        window.addEventListener('load', () => {
+            const apiKey = localStorage.getItem('browserbase_api_key');
+            const projectId = localStorage.getItem('browserbase_project_id');
+            
+            // Auto-configure with the provided API key if not already set
+            if (!apiKey) {
+                localStorage.setItem('browserbase_api_key', 'bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE');
+                updateStatus('✅ API Key auto-configured, please set Project ID', 'running');
+                showResults('API Key has been automatically configured.\n\nPlease go to the main test page (test-browserbase.html) to set your Project ID, then return here to run tests.');
+                return;
+            }
+            
+            if (!apiKey || !projectId) {
+                updateStatus('⚠️ Please configure Project ID first', 'error');
+                showResults('API Key is configured, but Project ID is missing.\n\n1. Go to the main test page (test-browserbase.html)\n2. Enter your Project ID\n3. Click "Save Configuration"\n4. Return here and run the tests');
+            } else {
+                updateStatus('✅ Credentials configured, ready to run tests');
+            }
+        });
+    </script>
+</body>
+</html>

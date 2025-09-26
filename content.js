@@ -83,30 +83,50 @@ class DOMAgent {
         
       case 'GET_COMPREHENSIVE_PAGE_CONTENT':
         try {
+          console.log('Content script: Getting comprehensive page content...');
           const content = this.getComprehensivePageContent();
-          console.log('Sending comprehensive page content:', {
+          console.log('Content script: Content extracted successfully:', {
             title: content.title,
             url: content.url,
             pageType: content.pageType,
-            contentLength: content.content?.length || 0
+            contentLength: content.content?.length || 0,
+            hasContent: !!content.content,
+            contentPreview: content.content ? content.content.substring(0, 100) + '...' : 'No content'
           });
-          
-          // Show content extraction alert
-          const contentPreview = content.content ? 
-            content.content.substring(0, 300) + (content.content.length > 300 ? '...' : '') : 
-            'No content extracted';
-          
-          alert(`CONTENT SCRIPT EXTRACTED:\n\nTitle: ${content.title}\nURL: ${content.url}\nPage Type: ${content.pageType}\nContent Length: ${content.content?.length || 0}\n\nExtracted Content:\n${contentPreview}`);
           
           sendResponse({ content: content });
         } catch (error) {
-          console.error('Error getting comprehensive page content:', error);
+          console.error('Content script: Error getting comprehensive page content:', error);
           sendResponse({ content: null, error: error.message });
         }
         break;
         
       case 'EXECUTE_APPROVED_ACTION':
         this.executeApprovedAction();
+        break;
+        
+      case 'EXECUTE_WEB_ACTION':
+        this.executeWebAction(message.action, message.target);
+        break;
+        
+      case 'NAVIGATE_PAGE':
+        this.navigateToPage(message.url);
+        break;
+        
+      case 'COLLECT_PAGE_DATA':
+        this.collectPageData(message.criteria);
+        break;
+        
+      case 'MOUSE_CONTROL':
+        this.controlMouse(message.action, message.coordinates);
+        break;
+        
+      case 'KEYBOARD_CONTROL':
+        this.controlKeyboard(message.action, message.keys);
+        break;
+        
+      case 'REASONING_TASK':
+        this.executeReasoningTask(message.task, message.context);
         break;
         
       case 'TOGGLE_ELEMENT_HIGHLIGHTING':
@@ -1182,6 +1202,595 @@ class DOMAgent {
       }
     });
     return styles.slice(0, 10);
+  }
+
+  // Web interaction methods
+  executeWebAction(action, target) {
+    try {
+      console.log(`Executing web action: ${action} on ${target}`);
+      
+      switch (action) {
+        case 'click':
+          this.clickElement(target);
+          break;
+        case 'type':
+          this.typeInElement(target.selector, target.text);
+          break;
+        case 'scroll':
+          this.scrollPage(target.direction, target.amount);
+          break;
+        case 'wait':
+          this.waitForElement(target.selector, target.timeout);
+          break;
+        case 'extract':
+          return this.extractData(target.criteria);
+        default:
+          throw new Error(`Unknown action: ${action}`);
+      }
+      
+      return { success: true, action: action, target: target };
+    } catch (error) {
+      console.error('Error executing web action:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  clickElement(target) {
+    const element = this.findElement(target);
+    if (element) {
+      element.click();
+      console.log(`Clicked element: ${target}`);
+    } else {
+      throw new Error(`Element not found: ${target}`);
+    }
+  }
+
+  typeInElement(selector, text) {
+    const element = document.querySelector(selector);
+    if (element) {
+      element.focus();
+      element.value = text;
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      console.log(`Typed "${text}" into ${selector}`);
+    } else {
+      throw new Error(`Input element not found: ${selector}`);
+    }
+  }
+
+  scrollPage(direction, amount) {
+    const scrollAmount = amount || 500;
+    if (direction === 'down') {
+      window.scrollBy(0, scrollAmount);
+    } else if (direction === 'up') {
+      window.scrollBy(0, -scrollAmount);
+    } else if (direction === 'top') {
+      window.scrollTo(0, 0);
+    } else if (direction === 'bottom') {
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+    console.log(`Scrolled ${direction} by ${scrollAmount}px`);
+  }
+
+  waitForElement(selector, timeout = 5000) {
+    return new Promise((resolve, reject) => {
+      const startTime = Date.now();
+      
+      const checkElement = () => {
+        const element = document.querySelector(selector);
+        if (element) {
+          resolve(element);
+        } else if (Date.now() - startTime > timeout) {
+          reject(new Error(`Element not found within ${timeout}ms: ${selector}`));
+        } else {
+          setTimeout(checkElement, 100);
+        }
+      };
+      
+      checkElement();
+    });
+  }
+
+  extractData(criteria) {
+    const data = [];
+    const contentType = criteria.type || 'general';
+    
+    // Universal content extraction - works for any type of content
+    const universalSelectors = [
+      // Common content containers
+      'article', 'section', '.content', '#content', '.main', '.container',
+      // List items and cards
+      'li', '.item', '.card', '.entry', '.post', '.tile',
+      // Specific data attributes
+      '[data-testid]', '[data-id]', '[data-item]', '[data-content]',
+      // Common patterns
+      '.list-item', '.grid-item', '.row', '.column'
+    ];
+    
+    // Try to find content based on the requested type
+    const typeSpecificSelectors = this.getSelectorsForType(contentType);
+    const allSelectors = [...typeSpecificSelectors, ...universalSelectors];
+    
+    allSelectors.forEach(selector => {
+      try {
+        const elements = document.querySelectorAll(selector);
+        elements.forEach(element => {
+          if (this.isElementVisible(element) && this.hasSubstantialContent(element)) {
+            const extractedItem = this.extractItemData(element, contentType);
+            if (extractedItem && Object.keys(extractedItem).length > 0) {
+              data.push(extractedItem);
+            }
+          }
+        });
+      } catch (error) {
+        console.warn(`Error with selector ${selector}:`, error);
+      }
+    });
+    
+    // If no specific content found, try pattern matching
+    if (data.length === 0) {
+      const patternData = this.extractUsingPatterns(contentType);
+      data.push(...patternData);
+    }
+    
+    // Remove duplicates and limit results
+    return this.removeDuplicates(data).slice(0, 20);
+  }
+
+  getSelectorsForType(type) {
+    const selectorMap = {
+      'jobs': [
+        '[data-testid*="job"]', '.job', '.position', '[class*="job"]',
+        '.career', '.employment', '.vacancy'
+      ],
+      'products': [
+        '[data-testid*="product"]', '.product', '[class*="product"]',
+        '.item', '.listing', '.offer'
+      ],
+      'reviews': [
+        '.review', '[class*="review"]', '[data-testid*="review"]',
+        '.testimonial', '[class*="testimonial"]', '[class*="customer"]',
+        '.feedback', '[class*="feedback"]', '.rating-item'
+      ],
+      'news': [
+        '.article', '.news', '.story', '.post', '.entry',
+        '[class*="article"]', '[class*="news"]', '[class*="story"]'
+      ],
+      'links': [
+        'a[href]', '.link', '.url', '[class*="link"]'
+      ],
+      'images': [
+        'img', '.image', '.photo', '.picture', '[class*="image"]'
+      ],
+      'general': [
+        'p', 'div', 'span', '.text', '.content', '.description'
+      ]
+    };
+    
+    return selectorMap[type] || selectorMap['general'];
+  }
+
+  extractItemData(element, type) {
+    const item = {};
+    
+    // Extract common fields
+    item.text = this.extractTextContent(element);
+    item.title = this.extractTitle(element);
+    item.url = this.extractUrl(element);
+    item.image = this.extractImage(element);
+    
+    // Extract type-specific fields
+    if (type === 'jobs') {
+      item.company = this.extractField(element, ['.company', '[class*="company"]', '.employer']);
+      item.location = this.extractField(element, ['.location', '[class*="location"]', '.place']);
+      item.salary = this.extractField(element, ['.salary', '[class*="salary"]', '.pay', '.wage']);
+    } else if (type === 'products') {
+      item.name = this.extractField(element, ['.name', '[class*="name"]', '.title']);
+      item.price = this.extractField(element, ['.price', '[class*="price"]', '.cost']);
+      item.rating = this.extractField(element, ['.rating', '[class*="rating"]', '.stars']);
+    } else if (type === 'reviews') {
+      item.author = this.extractField(element, ['.author', '.reviewer', '.name', '[class*="author"]']);
+      item.rating = this.extractField(element, ['.rating', '.stars', '[class*="rating"]']);
+      item.date = this.extractField(element, ['.date', '.time', '[class*="date"]']);
+    }
+    
+    // Clean up empty fields
+    Object.keys(item).forEach(key => {
+      if (!item[key] || item[key] === 'Not specified' || item[key].trim() === '') {
+        delete item[key];
+      }
+    });
+    
+    return item;
+  }
+
+  extractTextContent(element) {
+    const textSelectors = ['p', '.text', '.content', '.description', '.summary'];
+    for (const selector of textSelectors) {
+      const textEl = element.querySelector(selector);
+      if (textEl && textEl.textContent.trim().length > 10) {
+        return textEl.textContent.trim();
+      }
+    }
+    return element.textContent.trim().substring(0, 200);
+  }
+
+  extractTitle(element) {
+    const titleSelectors = ['h1', 'h2', 'h3', '.title', '.heading', '[class*="title"]'];
+    for (const selector of titleSelectors) {
+      const titleEl = element.querySelector(selector);
+      if (titleEl && titleEl.textContent.trim()) {
+        return titleEl.textContent.trim();
+      }
+    }
+    return null;
+  }
+
+  extractUrl(element) {
+    const link = element.querySelector('a[href]');
+    return link ? link.href : null;
+  }
+
+  extractImage(element) {
+    const img = element.querySelector('img[src]');
+    return img ? img.src : null;
+  }
+
+  extractField(element, selectors) {
+    for (const selector of selectors) {
+      const fieldEl = element.querySelector(selector);
+      if (fieldEl && fieldEl.textContent.trim()) {
+        return fieldEl.textContent.trim();
+      }
+    }
+    return null;
+  }
+
+  isElementVisible(element) {
+    const style = window.getComputedStyle(element);
+    return style.display !== 'none' && style.visibility !== 'hidden' && element.offsetHeight > 0;
+  }
+
+  hasSubstantialContent(element) {
+    const text = element.textContent.trim();
+    return text.length > 20 && text.length < 1000;
+  }
+
+  extractUsingPatterns(type) {
+    const data = [];
+    const allText = document.body.innerText;
+    
+    if (type === 'reviews') {
+      const reviewPattern = /([A-Z][^.!?]*[.!?])\s*[-–]\s*([A-Z][a-z]+\s+[A-Z][a-z]+)/g;
+      let match;
+      while ((match = reviewPattern.exec(allText)) !== null && data.length < 10) {
+        data.push({
+          text: match[1],
+          author: match[2],
+          source: 'pattern-matched'
+        });
+      }
+    }
+    
+    return data;
+  }
+
+  removeDuplicates(data) {
+    const seen = new Set();
+    return data.filter(item => {
+      const key = JSON.stringify(item);
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+  }
+
+  navigateToPage(url) {
+    if (url) {
+      window.location.href = url;
+    } else {
+      // Find and click next page button
+      const nextButton = document.querySelector('a[aria-label*="next"], .next, [class*="next"], button[class*="next"]');
+      if (nextButton) {
+        nextButton.click();
+      } else {
+        throw new Error('Next page button not found');
+      }
+    }
+  }
+
+  collectPageData(criteria) {
+    const pageData = {
+      url: window.location.href,
+      title: document.title,
+      timestamp: new Date().toISOString(),
+      data: this.extractData(criteria)
+    };
+    
+    return pageData;
+  }
+
+  findElement(target) {
+    // Try multiple selectors to find the element
+    const selectors = [
+      target,
+      `[data-testid="${target}"]`,
+      `[aria-label="${target}"]`,
+      `[title="${target}"]`,
+      `.${target}`,
+      `#${target}`
+    ];
+    
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      if (element) return element;
+    }
+    
+    return null;
+  }
+
+  // Mouse and keyboard control methods
+  controlMouse(action, coordinates) {
+    try {
+      switch (action) {
+        case 'click':
+          if (coordinates) {
+            this.simulateMouseClick(coordinates.x, coordinates.y);
+          } else {
+            throw new Error('Coordinates required for mouse click');
+          }
+          break;
+        case 'move':
+          if (coordinates) {
+            this.simulateMouseMove(coordinates.x, coordinates.y);
+          } else {
+            throw new Error('Coordinates required for mouse move');
+          }
+          break;
+        case 'scroll':
+          this.simulateMouseScroll(coordinates.deltaX || 0, coordinates.deltaY || 0);
+          break;
+        case 'rightClick':
+          if (coordinates) {
+            this.simulateRightClick(coordinates.x, coordinates.y);
+          } else {
+            throw new Error('Coordinates required for right click');
+          }
+          break;
+        default:
+          throw new Error(`Unknown mouse action: ${action}`);
+      }
+      
+      return { success: true, action: action, coordinates: coordinates };
+    } catch (error) {
+      console.error('Error controlling mouse:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  controlKeyboard(action, keys) {
+    try {
+      switch (action) {
+        case 'type':
+          this.simulateKeyboardType(keys.text || keys);
+          break;
+        case 'keyPress':
+          this.simulateKeyPress(keys.key || keys);
+          break;
+        case 'keyCombo':
+          this.simulateKeyCombo(keys.combo || keys);
+          break;
+        case 'paste':
+          this.simulatePaste(keys.text || keys);
+          break;
+        default:
+          throw new Error(`Unknown keyboard action: ${action}`);
+      }
+      
+      return { success: true, action: action, keys: keys };
+    } catch (error) {
+      console.error('Error controlling keyboard:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  simulateMouseClick(x, y) {
+    const element = document.elementFromPoint(x, y);
+    if (element) {
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 0
+      });
+      element.dispatchEvent(event);
+      console.log(`Mouse clicked at (${x}, ${y}) on element:`, element);
+    } else {
+      throw new Error(`No element found at coordinates (${x}, ${y})`);
+    }
+  }
+
+  simulateMouseMove(x, y) {
+    const event = new MouseEvent('mousemove', {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y
+    });
+    document.dispatchEvent(event);
+    console.log(`Mouse moved to (${x}, ${y})`);
+  }
+
+  simulateMouseScroll(deltaX, deltaY) {
+    const event = new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      deltaX: deltaX,
+      deltaY: deltaY
+    });
+    document.dispatchEvent(event);
+    console.log(`Mouse scrolled by (${deltaX}, ${deltaY})`);
+  }
+
+  simulateRightClick(x, y) {
+    const element = document.elementFromPoint(x, y);
+    if (element) {
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2
+      });
+      element.dispatchEvent(event);
+      console.log(`Right clicked at (${x}, ${y}) on element:`, element);
+    } else {
+      throw new Error(`No element found at coordinates (${x}, ${y})`);
+    }
+  }
+
+  simulateKeyboardType(text) {
+    // Focus on the active element or body
+    const activeElement = document.activeElement || document.body;
+    activeElement.focus();
+    
+    // Simulate typing character by character
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      const keyEvent = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: char,
+        code: `Key${char.toUpperCase()}`
+      });
+      activeElement.dispatchEvent(keyEvent);
+      
+      const inputEvent = new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: char
+      });
+      activeElement.dispatchEvent(inputEvent);
+    }
+    
+    console.log(`Typed: "${text}"`);
+  }
+
+  simulateKeyPress(key) {
+    const activeElement = document.activeElement || document.body;
+    activeElement.focus();
+    
+    const event = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: key,
+      code: this.getKeyCode(key)
+    });
+    activeElement.dispatchEvent(event);
+    
+    console.log(`Pressed key: ${key}`);
+  }
+
+  simulateKeyCombo(combo) {
+    const keys = combo.split('+');
+    const activeElement = document.activeElement || document.body;
+    activeElement.focus();
+    
+    // Simulate keydown for all keys
+    keys.forEach(key => {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: key.trim(),
+        code: this.getKeyCode(key.trim()),
+        ctrlKey: keys.includes('Ctrl'),
+        altKey: keys.includes('Alt'),
+        shiftKey: keys.includes('Shift'),
+        metaKey: keys.includes('Meta')
+      });
+      activeElement.dispatchEvent(event);
+    });
+    
+    console.log(`Pressed key combo: ${combo}`);
+  }
+
+  simulatePaste(text) {
+    const activeElement = document.activeElement || document.body;
+    activeElement.focus();
+    
+    // Simulate paste event
+    const pasteEvent = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer()
+    });
+    
+    // Set the pasted text
+    if (pasteEvent.clipboardData) {
+      pasteEvent.clipboardData.setData('text/plain', text);
+    }
+    
+    activeElement.dispatchEvent(pasteEvent);
+    
+    // Also simulate input event
+    const inputEvent = new InputEvent('input', {
+      bubbles: true,
+      cancelable: true,
+      inputType: 'insertFromPaste',
+      data: text
+    });
+    activeElement.dispatchEvent(inputEvent);
+    
+    console.log(`Pasted: "${text}"`);
+  }
+
+  getKeyCode(key) {
+    const keyMap = {
+      'Enter': 'Enter',
+      'Escape': 'Escape',
+      'Tab': 'Tab',
+      'Space': 'Space',
+      'ArrowUp': 'ArrowUp',
+      'ArrowDown': 'ArrowDown',
+      'ArrowLeft': 'ArrowLeft',
+      'ArrowRight': 'ArrowRight',
+      'Ctrl': 'ControlLeft',
+      'Alt': 'AltLeft',
+      'Shift': 'ShiftLeft',
+      'Meta': 'MetaLeft'
+    };
+    
+    return keyMap[key] || `Key${key.toUpperCase()}`;
+  }
+
+  executeReasoningTask(task, context) {
+    try {
+      console.log('Executing reasoning task:', task);
+      
+      // This would integrate with a reasoning engine
+      // For now, return a structured response
+      const reasoning = {
+        task: task,
+        context: context,
+        steps: [
+          '1. Analyzing the task requirements',
+          '2. Gathering relevant information',
+          '3. Processing the data',
+          '4. Formulating a solution',
+          '5. Executing the solution'
+        ],
+        result: 'Task completed with reasoning process'
+      };
+      
+      return { success: true, reasoning: reasoning };
+    } catch (error) {
+      console.error('Error executing reasoning task:', error);
+      return { success: false, error: error.message };
+    }
   }
 }
 

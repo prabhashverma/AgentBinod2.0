@@ -1,0 +1,31 @@
+Git Commands to Save Progress
+============================
+
+Run these commands one by one in your terminal:
+
+1. Check status:
+   git status
+
+2. Add all files:
+   git add .
+
+3. Commit changes:
+   git commit -m "Add BrowserBase integration and Ollama setup
+
+   - Added BrowserBase API key: bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE
+   - Updated AI agent to use Gemma3 model
+   - Created comprehensive test suite for BrowserBase
+   - Added Ollama connection diagnostics
+   - Fixed CORS issues for browser extension
+   - Enhanced web automation capabilities
+   - Added test files for debugging connections"
+
+4. Push to remote:
+   git push
+
+Alternative: Copy and paste this entire block:
+==============================================
+
+git status && git add . && git commit -m "Add BrowserBase integration and Ollama setup - Added BrowserBase API key - Updated AI agent to use Gemma3 model - Created comprehensive test suite - Added Ollama connection diagnostics - Fixed CORS issues - Enhanced web automation capabilities" && git push
+
+==============================================

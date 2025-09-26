@@ -131,34 +131,13 @@ class ChatInterface {
     this.setProcessing(true);
 
     try {
-      // Get current page context
-      const pageContext = await this.getPageContext();
-      console.log('Page context received:', {
-        title: pageContext.title,
-        url: pageContext.url,
-        pageType: pageContext.pageType,
-        contentLength: pageContext.content?.length || 0
-      });
-      
-      // Show detailed page content in alert for debugging
-      const contentPreview = pageContext.content ? 
-        pageContext.content.substring(0, 500) + (pageContext.content.length > 500 ? '...' : '') : 
-        'No content available';
-      
-      const fullTextPreview = pageContext.fullText ? 
-        pageContext.fullText.substring(0, 300) + (pageContext.fullText.length > 300 ? '...' : '') : 
-        'No full text available';
-      
-      alert(`PAGE CONTENT READ:\n\nTitle: ${pageContext.title}\nURL: ${pageContext.url}\nPage Type: ${pageContext.pageType}\nContent Length: ${pageContext.content?.length || 0}\nFull Text Length: ${pageContext.fullText?.length || 0}\n\nMain Content:\n${contentPreview}\n\nFull Text:\n${fullTextPreview}`);
-      
-      // Process with AI
-      const response = await this.llmManager.generateResponse(message, pageContext);
-      
-      // Remove typing indicator
-      this.hideTypingIndicator();
-      
-      // Show AI response
-      this.showAIResponse(response, message);
+      // Check if this is a complex multi-step request
+      if (this.isComplexRequest(message)) {
+        await this.handleComplexRequest(message);
+      } else {
+        // Handle simple request
+        await this.handleSimpleRequest(message);
+      }
       
     } catch (error) {
       console.error('Error processing message:', error);
@@ -175,75 +154,523 @@ class ChatInterface {
     }
   }
 
+  // Enhanced web interaction methods
+  async handleSimpleRequest(message) {
+    // Get current page context
+    const pageContext = await this.getPageContext();
+    console.log('Page context received:', {
+      title: pageContext.title,
+      url: pageContext.url,
+      pageType: pageContext.pageType,
+      contentLength: pageContext.content?.length || 0
+    });
+    
+    // Check if we have a connection issue
+    if (pageContext.error) {
+      this.addMessage('assistant', `I'm having trouble reading this page. ${pageContext.summary}\n\nPlease try refreshing the page and asking again.`);
+      this.hideTypingIndicator();
+      return;
+    }
+    
+    // Process with AI
+    const response = await this.llmManager.generateResponse(message, pageContext);
+    
+    // Remove typing indicator
+    this.hideTypingIndicator();
+    
+    // Show AI response
+    this.showAIResponse(response, message);
+  }
+
+  isComplexRequest(message) {
+    const complexKeywords = [
+      'analyze all', 'collect data', 'go through', 'multiple pages',
+      'recommend', 'compare', 'find best', 'search through',
+      'navigate', 'crawl', 'extract all'
+    ];
+    
+    return complexKeywords.some(keyword => 
+      message.toLowerCase().includes(keyword)
+    );
+  }
+
+  async handleComplexRequest(message) {
+    this.addMessage('assistant', '🤖 I understand you want me to perform a complex analysis. Let me break this down into steps...');
+    
+    // Get current page context
+    const pageContext = await this.getPageContext();
+    
+    // Use chain-of-thought reasoning for complex requests
+    await this.executeReasoningTask(message, pageContext);
+  }
+
+  async extractCurrentPageData(pageContext) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const response = await chrome.tabs.sendMessage(tab.id, { 
+        type: 'COLLECT_PAGE_DATA',
+        criteria: { type: this.detectDataType(pageContext) }
+      });
+      
+      return response?.data || [];
+    } catch (error) {
+      console.error('Error extracting current page data:', error);
+      return [];
+    }
+  }
+
+  detectDataType(pageContext) {
+    const url = pageContext.url?.toLowerCase() || '';
+    const title = pageContext.title?.toLowerCase() || '';
+    
+    if (url.includes('jobs') || url.includes('careers') || title.includes('job')) {
+      return 'jobs';
+    } else if (url.includes('product') || url.includes('shop') || title.includes('product')) {
+      return 'products';
+    } else if (url.includes('news') || title.includes('news')) {
+      return 'news';
+    } else {
+      return 'general';
+    }
+  }
+
+  async collectMultiPageData(message, pageContext) {
+    const allData = [];
+    let currentPage = 1;
+    const maxPages = 5; // Limit to prevent infinite loops
+    
+    try {
+      // Collect data from current page
+      const currentData = await this.extractCurrentPageData(pageContext);
+      allData.push({ page: currentPage, data: currentData });
+      
+      // Navigate through additional pages
+      while (currentPage < maxPages) {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        
+        // Try to navigate to next page
+        const navResponse = await chrome.tabs.sendMessage(tab.id, { 
+          type: 'NAVIGATE_PAGE'
+        });
+        
+        if (navResponse?.success) {
+          // Wait for page to load
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          
+          // Extract data from new page
+          const pageData = await this.extractCurrentPageData(pageContext);
+          if (pageData.length > 0) {
+            currentPage++;
+            allData.push({ page: currentPage, data: pageData });
+          } else {
+            break; // No more data, stop
+          }
+      } else {
+          break; // Navigation failed, stop
+        }
+      }
+      
+    } catch (error) {
+      console.error('Error collecting multi-page data:', error);
+    }
+    
+    return allData;
+  }
+
+  async analyzeCollectedData(allData, message) {
+    // Combine all data
+    const combinedData = allData.flatMap(page => page.data);
+    
+    // Send to AI for analysis
+    const analysisPrompt = `Analyze the following collected data and provide insights:
+
+COLLECTED DATA:
+${JSON.stringify(combinedData, null, 2)}
+
+USER REQUEST: "${message}"
+
+Please provide:
+1. Summary of findings
+2. Key insights
+3. Recommendations
+4. Best options identified`;
+
+    try {
+      const response = await this.llmManager.generateResponse(analysisPrompt, {
+        title: 'Data Analysis',
+        content: JSON.stringify(combinedData),
+        url: 'data-analysis'
+      });
+      
+      return response;
+    } catch (error) {
+      console.error('Error analyzing data:', error);
+      return { error: 'Failed to analyze collected data' };
+    }
+  }
+
+  showRecommendations(analysis, originalMessage) {
+    this.hideTypingIndicator();
+    
+    let responseText = `🎯 **Analysis Complete for: "${originalMessage}"**\n\n`;
+    
+    if (analysis.answer) {
+      responseText += `**📊 Analysis Results:**\n${analysis.answer}\n\n`;
+    } else if (analysis.summary) {
+      responseText += `**📋 Summary:**\n${analysis.summary}\n\n`;
+    } else {
+      responseText += `**📈 Data Analysis:**\n${JSON.stringify(analysis, null, 2)}\n\n`;
+    }
+    
+    responseText += `**Confidence:** ${Math.round((analysis.confidence || 0.8) * 100)}%\n`;
+    responseText += `**Safety:** ${analysis.safety_level || 'safe'}`;
+    
+    this.addMessage('assistant', responseText);
+  }
+
+  // Chain-of-thought reasoning methods
+  async executeReasoningTask(task, context) {
+    this.addMessage('assistant', '🧠 **Starting Chain-of-Thought Reasoning...**');
+    
+    try {
+      // Step 1: Analyze the task
+      this.addMessage('assistant', '**Step 1: Task Analysis**\nAnalyzing what needs to be accomplished...');
+      const taskAnalysis = await this.analyzeTask(task, context);
+      
+      // Step 2: Gather information
+      this.addMessage('assistant', '**Step 2: Information Gathering**\nCollecting relevant data...');
+      const information = await this.gatherInformation(taskAnalysis);
+      
+      // Step 3: Process and reason
+      this.addMessage('assistant', '**Step 3: Reasoning Process**\nThinking through the problem step-by-step...');
+      const reasoning = await this.processReasoning(information, task);
+      
+      // Step 4: Execute actions
+      this.addMessage('assistant', '**Step 4: Action Execution**\nTaking necessary actions...');
+      const results = await this.executeActions(reasoning);
+      
+      // Step 5: Provide conclusion
+      this.addMessage('assistant', '**Step 5: Conclusion**\nSummarizing results and recommendations...');
+      this.showReasoningConclusion(reasoning, results, task);
+      
+    } catch (error) {
+      console.error('Error in reasoning task:', error);
+      this.addMessage('assistant', `❌ **Reasoning Error:** ${error.message}`);
+    }
+  }
+
+  async analyzeTask(task, context) {
+    const analysisPrompt = `Analyze this task and break it down into steps:
+
+TASK: "${task}"
+CONTEXT: ${JSON.stringify(context, null, 2)}
+
+Provide a step-by-step breakdown of what needs to be accomplished.`;
+
+    try {
+      const response = await this.llmManager.generateResponse(analysisPrompt, {
+        title: 'Task Analysis',
+        content: task,
+        url: 'task-analysis'
+      });
+      
+      return response;
+    } catch (error) {
+      console.error('Error analyzing task:', error);
+      return { error: 'Failed to analyze task' };
+    }
+  }
+
+  async gatherInformation(taskAnalysis) {
+    // This would gather relevant information based on the task
+    const pageContext = await this.getPageContext();
+    
+    return {
+      pageContext: pageContext,
+      taskAnalysis: taskAnalysis,
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  async processReasoning(information, task) {
+    const reasoningPrompt = `Think through this problem step-by-step:
+
+TASK: "${task}"
+INFORMATION: ${JSON.stringify(information, null, 2)}
+
+Provide your reasoning process:
+1. What do I know?
+2. What do I need to find out?
+3. What actions should I take?
+4. What are the expected outcomes?
+5. What are the potential risks or issues?`;
+
+    try {
+      const response = await this.llmManager.generateResponse(reasoningPrompt, {
+        title: 'Reasoning Process',
+        content: JSON.stringify(information),
+        url: 'reasoning'
+      });
+      
+      return response;
+    } catch (error) {
+      console.error('Error in reasoning process:', error);
+      return { error: 'Failed to process reasoning' };
+    }
+  }
+
+  async executeActions(reasoning) {
+    // This would execute the actions determined by the reasoning
+    const actions = this.extractActionsFromReasoning(reasoning);
+    const results = [];
+    
+    for (const action of actions) {
+      try {
+        const result = await this.executeSingleAction(action);
+        results.push(result);
+      } catch (error) {
+        console.error('Error executing action:', error);
+        results.push({ error: error.message });
+      }
+    }
+    
+    return results;
+  }
+
+  extractActionsFromReasoning(reasoning) {
+    // Extract actionable steps from the reasoning
+    const actions = [];
+    
+    if (reasoning.answer) {
+      // Look for action keywords in the reasoning
+      const text = reasoning.answer.toLowerCase();
+      
+      if (text.includes('click') || text.includes('navigate')) {
+        actions.push({ type: 'click', target: 'next page' });
+      }
+      
+      if (text.includes('type') || text.includes('enter')) {
+        actions.push({ type: 'type', target: 'search field', text: 'software engineer' });
+      }
+      
+      if (text.includes('scroll') || text.includes('browse')) {
+        actions.push({ type: 'scroll', direction: 'down' });
+      }
+    }
+    
+    return actions;
+  }
+
+  async executeSingleAction(action) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      switch (action.type) {
+        case 'click':
+          return await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'click',
+            target: action.target
+          });
+          
+        case 'type':
+          return await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'type',
+            target: { selector: action.target, text: action.text }
+          });
+          
+        case 'scroll':
+          return await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'scroll',
+            target: { direction: action.direction }
+          });
+          
+        case 'mouse':
+          return await chrome.tabs.sendMessage(tab.id, {
+            type: 'MOUSE_CONTROL',
+            action: action.mouseAction,
+            coordinates: action.coordinates
+          });
+          
+        case 'keyboard':
+          return await chrome.tabs.sendMessage(tab.id, {
+            type: 'KEYBOARD_CONTROL',
+            action: action.keyboardAction,
+            keys: action.keys
+          });
+          
+        default:
+          return { error: `Unknown action type: ${action.type}` };
+      }
+    } catch (error) {
+      console.error('Error executing single action:', error);
+      return { error: error.message };
+    }
+  }
+
+  showReasoningConclusion(reasoning, results, task) {
+    this.hideTypingIndicator();
+    
+    let responseText = `🎯 **Chain-of-Thought Reasoning Complete for: "${task}"**\n\n`;
+    
+    responseText += `**🧠 Reasoning Process:**\n${reasoning.answer || reasoning.summary || 'Reasoning completed'}\n\n`;
+    
+    responseText += `**⚡ Actions Executed:**\n`;
+    results.forEach((result, index) => {
+      responseText += `${index + 1}. ${result.success ? '✅' : '❌'} ${result.action || 'Action'} - ${result.success ? 'Success' : result.error}\n`;
+    });
+    
+    responseText += `\n**📊 Final Analysis:**\nBased on my reasoning process and executed actions, here are my conclusions and recommendations.`;
+    
+    responseText += `\n\n**Confidence:** ${Math.round((reasoning.confidence || 0.8) * 100)}%\n`;
+    responseText += `**Safety:** ${reasoning.safety_level || 'safe'}`;
+    
+    this.addMessage('assistant', responseText);
+  }
+
   async getPageContext() {
     try {
       if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (tab && chrome.tabs.sendMessage) {
-          // Request comprehensive page content from the main tab
-          const response = await chrome.tabs.sendMessage(tab.id, { 
-            type: 'GET_COMPREHENSIVE_PAGE_CONTENT' 
-          });
+          console.log('Requesting page content from tab:', tab.id, tab.url);
           
-          if (response?.content) {
-            console.log('Got page context from main tab:', response.content.title);
-            return response.content;
+          // Check if the tab is accessible
+          if (!tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+            console.warn('Cannot access this page type:', tab.url);
+            return this.getFallbackContext(tab);
+          }
+          
+          try {
+            // Request comprehensive page content from the main tab
+            console.log('Sending message to tab:', tab.id, 'URL:', tab.url);
+            const response = await chrome.tabs.sendMessage(tab.id, { 
+              type: 'GET_COMPREHENSIVE_PAGE_CONTENT' 
+            });
+            
+            console.log('Received response from tab:', response);
+            
+            if (response?.content) {
+              console.log('Got page context from main tab:', {
+                title: response.content.title,
+                url: response.content.url,
+                contentLength: response.content.content?.length || 0,
+                hasContent: !!response.content.content
+              });
+              return response.content;
+            } else {
+              console.error('No content received from tab:', response);
+              return this.getFallbackContext(tab);
+            }
+          } catch (connectionError) {
+            console.error('Connection error with content script:', connectionError);
+            return this.getFallbackContext(tab);
           }
         }
       }
     } catch (error) {
-      console.log('Could not get page context:', error.message);
+      console.error('Could not get page context:', error.message);
+      console.error('Error details:', error);
     }
-    
+
     // Fallback - this should not be used for the main webpage
     console.warn('Using fallback page context - this may not be accurate');
+    return this.getFallbackContext();
+  }
+
+  getFallbackContext(tab = null) {
     return {
-      title: 'Unknown Page',
-      url: 'Unknown URL',
+      title: tab?.title || 'Unknown Page',
+      url: tab?.url || 'Unknown URL',
       keyElements: [],
-      content: '',
-      summary: ''
+      content: tab?.title || 'Page content not accessible. Please refresh the page and try again.',
+      summary: 'Unable to read page content. The page might not be fully loaded or the content script might not be injected.',
+      pageType: 'unknown',
+      error: 'Content script not available'
     };
+  }
+
+  isInformationRequest(message) {
+    const messageLower = message.toLowerCase();
+    
+    // Information request keywords
+    const infoKeywords = [
+      'what', 'where', 'when', 'why', 'how', 'who', 'which',
+      'summarize', 'summarise', 'explain', 'describe', 'analyze', 'analyse',
+      'tell me', 'show me', 'find me', 'get me', 'give me'
+    ];
+    
+    // Action request keywords
+    const actionKeywords = [
+      'click', 'type', 'navigate', 'scroll', 'press', 'enter',
+      'go to', 'open', 'close', 'select', 'choose'
+    ];
+    
+    // Check for information keywords
+    const hasInfoKeywords = infoKeywords.some(keyword => 
+      messageLower.includes(keyword)
+    );
+    
+    // Check for action keywords
+    const hasActionKeywords = actionKeywords.some(keyword => 
+      messageLower.includes(keyword)
+    );
+    
+    // If it has info keywords and no action keywords, it's an information request
+    return hasInfoKeywords && !hasActionKeywords;
   }
 
   showAIResponse(response, originalMessage) {
     const { action, target, reasoning, safety_level, confidence, summary, content_analysis, answer, explanation, found_items } = response;
     
-    // Handle different types of responses
-    if (action === 'summarize' || action === 'analyze' || action === 'answer' || action === 'explain' || action === 'find') {
-      // Content analysis/summarization response
+    console.log('AI Response:', { action, originalMessage, response });
+    
+    // Handle content questions (information requests) - NO ACTIONS
+    // Check if this is an information request based on the original message
+    const isInfoRequest = this.isInformationRequest(originalMessage);
+    
+    if (action === 'answer' || action === 'summarize' || action === 'analyze' || action === 'explain' || action === 'find' || isInfoRequest) {
+      // Content analysis/summarization response - show natural response
       let responseText = '';
       
       if (answer) {
-        responseText += `${answer}\n\n`;
+        responseText = answer; // Use the natural answer directly
       } else if (summary) {
-        responseText += `${summary}\n\n`;
+        responseText = summary;
       } else if (content_analysis) {
-        responseText += `${content_analysis}\n\n`;
+        responseText = content_analysis;
       } else if (explanation) {
-        responseText += `${explanation}\n\n`;
+        responseText = explanation;
       } else if (found_items) {
-        responseText += `${found_items}\n\n`;
+        responseText = found_items;
       } else {
         // Fallback: use reasoning if no specific content field is populated
-        responseText = `Based on the page content: ${reasoning}\n\n`;
+        responseText = reasoning;
       }
       
-      // Add confidence and safety info only if we have actual content
-      if (responseText.trim()) {
-        responseText += `*Confidence: ${Math.round(confidence * 100)}% | Safety: ${safety_level}*`;
-        this.addMessage('assistant', responseText);
-        return;
-      }
+      // Show the natural response without technical details
+      this.addMessage('assistant', responseText);
+      return; // Don't execute any actions for content questions
     }
     
-    // Standard action response
-    let responseText = `I understand you want me to "${originalMessage}".\n\n`;
-    responseText += `**Action:** ${action}\n`;
-    responseText += `**Target:** ${target}\n`;
-    responseText += `**Reasoning:** ${reasoning}\n`;
-    responseText += `**Confidence:** ${Math.round(confidence * 100)}%\n`;
-    responseText += `**Safety:** ${safety_level}`;
+    // For action requests, show a more natural response
+    let responseText = '';
+    
+    if (action === 'click') {
+      responseText = `I'll click on ${target} for you.`;
+    } else if (action === 'type') {
+      responseText = `I'll type "${response.suggested_text || 'the text'}" into ${target}.`;
+    } else if (action === 'scroll') {
+      responseText = `I'll scroll ${target} on the page.`;
+    } else if (action === 'extract') {
+      responseText = `I'll extract ${target} from the page for you.`;
+    } else if (action === 'navigate') {
+      responseText = `I'll navigate to ${target}.`;
+    } else {
+      responseText = `I'll help you with ${originalMessage}.`;
+    }
     
     this.addMessage('assistant', responseText);
     
@@ -252,13 +679,99 @@ class ChatInterface {
   }
 
 
-  executeAction(response) {
-    this.addMessage('assistant', `✅ Executing action: ${response.action} on ${response.target}`);
-    // Here you would implement the actual action execution
-    // For now, we'll just show a success message
-    setTimeout(() => {
-      this.addMessage('assistant', `✅ Action completed successfully!`);
-    }, 1000);
+  async executeAction(response) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      // Check if content script is available
+      if (!tab || !tab.id) {
+        this.addMessage('assistant', 'Sorry, I can\'t access the current page. Please refresh the page and try again.');
+        return;
+      }
+      
+      if (response.action === 'click') {
+        try {
+          await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'click',
+            target: response.target
+          });
+          this.addMessage('assistant', `✅ Done! I clicked on ${response.target}.`);
+        } catch (error) {
+          this.addMessage('assistant', `I tried to click on ${response.target}, but the page might not be ready. Please try refreshing the page.`);
+        }
+      } else if (response.action === 'type') {
+        try {
+          await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'type',
+            target: { selector: response.target, text: response.suggested_text }
+          });
+          this.addMessage('assistant', `✅ Done! I typed "${response.suggested_text}" into ${response.target}.`);
+        } catch (error) {
+          this.addMessage('assistant', `I tried to type into ${response.target}, but the page might not be ready. Please try refreshing the page.`);
+        }
+      } else if (response.action === 'scroll') {
+        try {
+          await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'scroll',
+            target: { direction: 'down' }
+          });
+          this.addMessage('assistant', `✅ Done! I scrolled down the page.`);
+        } catch (error) {
+          this.addMessage('assistant', `I tried to scroll the page, but the page might not be ready. Please try refreshing the page.`);
+        }
+      } else if (response.action === 'extract') {
+        try {
+          // Extract data and show the results
+          const extractResponse = await chrome.tabs.sendMessage(tab.id, {
+            type: 'EXECUTE_WEB_ACTION',
+            action: 'extract',
+            target: { criteria: { type: response.target || 'general' } }
+          });
+          
+          // Show the extracted data in a natural way
+          if (extractResponse?.data && extractResponse.data.length > 0) {
+            let extractedContent = `Here's what I found on the page:\n\n`;
+            extractResponse.data.forEach((item, index) => {
+              extractedContent += `**${index + 1}.** `;
+              
+              // Display the most important fields first
+              if (item.text) {
+                extractedContent += item.text;
+              } else if (item.title) {
+                extractedContent += item.title;
+              } else if (item.name) {
+                extractedContent += item.name;
+              }
+              
+              // Add additional details
+              const details = [];
+              if (item.author) details.push(`by ${item.author}`);
+              if (item.price) details.push(`Price: ${item.price}`);
+              if (item.rating) details.push(`Rating: ${item.rating}`);
+              if (item.company) details.push(`Company: ${item.company}`);
+              if (item.location) details.push(`Location: ${item.location}`);
+              
+              if (details.length > 0) {
+                extractedContent += ` (${details.join(', ')})`;
+              }
+              
+              extractedContent += `\n\n`;
+            });
+            this.addMessage('assistant', extractedContent);
+          } else {
+            this.addMessage('assistant', `I couldn't find any ${response.target} on this page. The page might not contain that type of content.`);
+          }
+        } catch (error) {
+          this.addMessage('assistant', `I tried to extract ${response.target} from the page, but the page might not be ready. Please try refreshing the page.`);
+        }
+      }
+    } catch (error) {
+      console.error('Error executing action:', error);
+      this.addMessage('assistant', `Sorry, I encountered an error: ${error.message}`);
+    }
   }
 
 

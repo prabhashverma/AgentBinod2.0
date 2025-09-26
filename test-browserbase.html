@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrowserBase Integration Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .test-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        .test-section h3 {
+            color: #333;
+            margin-top: 0;
+        }
+        .test-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 14px;
+        }
+        .test-button:hover {
+            background: #0056b3;
+        }
+        .test-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        .status {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .config-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .config-input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin: 5px 0;
+        }
+        .config-label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 BrowserBase Integration Test</h1>
+        <p>Test the BrowserBase integration for your AI agent extension.</p>
+        
+        <!-- Configuration Section -->
+        <div class="config-section">
+            <h3>🔧 Configuration</h3>
+            <label class="config-label">BrowserBase API Key:</label>
+            <input type="password" id="apiKey" class="config-input" placeholder="Enter your BrowserBase API key" value="bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE">
+            
+            <label class="config-label">BrowserBase Project ID:</label>
+            <input type="text" id="projectId" class="config-input" placeholder="Enter your BrowserBase Project ID">
+            
+            <button class="test-button" onclick="saveConfig()">Save Configuration</button>
+            <button class="test-button" onclick="loadConfig()">Load Saved Config</button>
+        </div>
+
+        <!-- Connection Test -->
+        <div class="test-section">
+            <h3>🔗 Connection Test</h3>
+            <p>Test the connection to BrowserBase API.</p>
+            <button class="test-button" onclick="testConnection()">Test Connection</button>
+            <div id="connectionResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Session Management Test -->
+        <div class="test-section">
+            <h3>📱 Session Management</h3>
+            <p>Test creating and managing BrowserBase sessions.</p>
+            <button class="test-button" onclick="testCreateSession()">Create Session</button>
+            <button class="test-button" onclick="testCloseSession()">Close Session</button>
+            <div id="sessionResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Navigation Test -->
+        <div class="test-section">
+            <h3>🌐 Navigation Test</h3>
+            <p>Test navigating to different websites.</p>
+            <input type="text" id="testUrl" class="config-input" placeholder="Enter URL to test (e.g., https://example.com)" value="https://example.com">
+            <button class="test-button" onclick="testNavigation()">Test Navigation</button>
+            <div id="navigationResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Element Interaction Test -->
+        <div class="test-section">
+            <h3>🖱️ Element Interaction Test</h3>
+            <p>Test clicking and typing on web elements.</p>
+            <input type="text" id="testSelector" class="config-input" placeholder="CSS selector (e.g., button, input, .class)" value="button">
+            <input type="text" id="testText" class="config-input" placeholder="Text to type" value="Hello World">
+            <button class="test-button" onclick="testClick()">Test Click</button>
+            <button class="test-button" onclick="testType()">Test Type</button>
+            <div id="interactionResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Data Extraction Test -->
+        <div class="test-section">
+            <h3>📊 Data Extraction Test</h3>
+            <p>Test extracting data from web pages.</p>
+            <input type="text" id="extractSelectors" class="config-input" placeholder="Selectors to extract (comma-separated)" value="h1, p, a">
+            <button class="test-button" onclick="testExtraction()">Test Data Extraction</button>
+            <div id="extractionResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Screenshot Test -->
+        <div class="test-section">
+            <h3>📸 Screenshot Test</h3>
+            <p>Test taking screenshots of web pages.</p>
+            <button class="test-button" onclick="testScreenshot()">Take Screenshot</button>
+            <div id="screenshotResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Complex Task Test -->
+        <div class="test-section">
+            <h3>🤖 Complex Task Test</h3>
+            <p>Test executing complex multi-step tasks.</p>
+            <textarea id="complexTask" class="config-input" placeholder="Describe a complex task (e.g., 'Go to Google, search for AI, and get the first 3 results')" rows="3">Go to Google, search for 'artificial intelligence', and get the first 3 search results</textarea>
+            <button class="test-button" onclick="testComplexTask()">Execute Complex Task</button>
+            <div id="complexResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Status Display -->
+        <div class="test-section">
+            <h3>📊 Status</h3>
+            <div id="statusDisplay">
+                <p>API Key: <span id="apiKeyStatus" class="status disconnected">Not Set</span></p>
+                <p>Project ID: <span id="projectIdStatus" class="status disconnected">Not Set</span></p>
+                <p>Session: <span id="sessionStatus" class="status disconnected">Not Connected</span></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // BrowserBase Test Manager
+        class BrowserBaseTester {
+            constructor() {
+                this.apiKey = null;
+                this.projectId = null;
+                this.sessionId = null;
+                this.baseUrl = 'https://api.browserbase.com/v1';
+            }
+
+            async testConnection() {
+                const resultDiv = document.getElementById('connectionResult');
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = 'Testing connection...';
+
+                try {
+                    if (!this.apiKey) {
+                        throw new Error('API Key not set. Please configure it first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/projects`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Connection successful!\n\nProjects found: ${data.length}\nProject details: ${JSON.stringify(data, null, 2)}`;
+                        this.updateStatus('apiKey', 'connected');
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Connection failed: ${error.message}`;
+                    this.updateStatus('apiKey', 'disconnected');
+                }
+            }
+
+            async testCreateSession() {
+                const resultDiv = document.getElementById('sessionResult');
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = 'Creating session...';
+
+                try {
+                    if (!this.apiKey || !this.projectId) {
+                        throw new Error('API Key and Project ID must be set.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            projectId: this.projectId,
+                            name: 'AI Agent Test Session'
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        this.sessionId = data.id;
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Session created successfully!\n\nSession ID: ${this.sessionId}\nSession details: ${JSON.stringify(data, null, 2)}`;
+                        this.updateStatus('session', 'connected');
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Session creation failed: ${error.message}`;
+                    this.updateStatus('session', 'disconnected');
+                }
+            }
+
+            async testCloseSession() {
+                const resultDiv = document.getElementById('sessionResult');
+                resultDiv.style.display = 'block';
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session to close.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}`, {
+                        method: 'DELETE',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Session closed successfully!\n\nSession ID: ${this.sessionId}`;
+                        this.sessionId = null;
+                        this.updateStatus('session', 'disconnected');
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Session close failed: ${error.message}`;
+                }
+            }
+
+            async testNavigation() {
+                const resultDiv = document.getElementById('navigationResult');
+                const url = document.getElementById('testUrl').value;
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = `Navigating to ${url}...`;
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}/actions`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            type: 'navigate',
+                            url: url
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Navigation successful!\n\nURL: ${url}\nResponse: ${JSON.stringify(data, null, 2)}`;
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Navigation failed: ${error.message}`;
+                }
+            }
+
+            async testClick() {
+                const resultDiv = document.getElementById('interactionResult');
+                const selector = document.getElementById('testSelector').value;
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = `Clicking element: ${selector}...`;
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}/actions`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            type: 'click',
+                            selector: selector
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Click successful!\n\nSelector: ${selector}\nResponse: ${JSON.stringify(data, null, 2)}`;
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Click failed: ${error.message}`;
+                }
+            }
+
+            async testType() {
+                const resultDiv = document.getElementById('interactionResult');
+                const selector = document.getElementById('testSelector').value;
+                const text = document.getElementById('testText').value;
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = `Typing "${text}" into ${selector}...`;
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}/actions`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            type: 'type',
+                            selector: selector,
+                            text: text
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Type successful!\n\nSelector: ${selector}\nText: "${text}"\nResponse: ${JSON.stringify(data, null, 2)}`;
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Type failed: ${error.message}`;
+                }
+            }
+
+            async testExtraction() {
+                const resultDiv = document.getElementById('extractionResult');
+                const selectors = document.getElementById('extractSelectors').value.split(',').map(s => s.trim());
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = `Extracting data with selectors: ${selectors.join(', ')}...`;
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}/actions`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            type: 'extract',
+                            selectors: selectors
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Extraction successful!\n\nSelectors: ${selectors.join(', ')}\nData: ${JSON.stringify(data, null, 2)}`;
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Extraction failed: ${error.message}`;
+                }
+            }
+
+            async testScreenshot() {
+                const resultDiv = document.getElementById('screenshotResult');
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = 'Taking screenshot...';
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    const response = await fetch(`${this.baseUrl}/sessions/${this.sessionId}/screenshot`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.className = 'result success';
+                        resultDiv.textContent = `✅ Screenshot successful!\n\nScreenshot data: ${JSON.stringify(data, null, 2)}`;
+                    } else {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Screenshot failed: ${error.message}`;
+                }
+            }
+
+            async testComplexTask() {
+                const resultDiv = document.getElementById('complexResult');
+                const task = document.getElementById('complexTask').value;
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result info';
+                resultDiv.textContent = `Executing complex task: ${task}...`;
+
+                try {
+                    if (!this.sessionId) {
+                        throw new Error('No active session. Please create a session first.');
+                    }
+
+                    // This would be a more complex implementation
+                    // For now, we'll simulate a complex task
+                    resultDiv.className = 'result success';
+                    resultDiv.textContent = `✅ Complex task completed!\n\nTask: ${task}\n\nNote: This is a simulation. In a real implementation, this would break down the task into steps and execute them.`;
+                } catch (error) {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ Complex task failed: ${error.message}`;
+                }
+            }
+
+            updateStatus(type, status) {
+                const statusElement = document.getElementById(`${type}Status`);
+                if (statusElement) {
+                    statusElement.textContent = status === 'connected' ? 'Connected' : 'Disconnected';
+                    statusElement.className = `status ${status}`;
+                }
+            }
+
+            setApiKey(apiKey) {
+                this.apiKey = apiKey;
+                this.updateStatus('apiKey', apiKey ? 'connected' : 'disconnected');
+            }
+
+            setProjectId(projectId) {
+                this.projectId = projectId;
+                this.updateStatus('projectId', projectId ? 'connected' : 'disconnected');
+            }
+        }
+
+        // Initialize tester
+        const tester = new BrowserBaseTester();
+
+        // Test functions
+        function testConnection() {
+            tester.testConnection();
+        }
+
+        function testCreateSession() {
+            tester.testCreateSession();
+        }
+
+        function testCloseSession() {
+            tester.testCloseSession();
+        }
+
+        function testNavigation() {
+            tester.testNavigation();
+        }
+
+        function testClick() {
+            tester.testClick();
+        }
+
+        function testType() {
+            tester.testType();
+        }
+
+        function testExtraction() {
+            tester.testExtraction();
+        }
+
+        function testScreenshot() {
+            tester.testScreenshot();
+        }
+
+        function testComplexTask() {
+            tester.testComplexTask();
+        }
+
+        function saveConfig() {
+            const apiKey = document.getElementById('apiKey').value;
+            const projectId = document.getElementById('projectId').value;
+            
+            if (apiKey) {
+                localStorage.setItem('browserbase_api_key', apiKey);
+                tester.setApiKey(apiKey);
+            }
+            
+            if (projectId) {
+                localStorage.setItem('browserbase_project_id', projectId);
+                tester.setProjectId(projectId);
+            }
+            
+            alert('Configuration saved!');
+        }
+
+        function loadConfig() {
+            const apiKey = localStorage.getItem('browserbase_api_key');
+            const projectId = localStorage.getItem('browserbase_project_id');
+            
+            if (apiKey) {
+                document.getElementById('apiKey').value = apiKey;
+                tester.setApiKey(apiKey);
+            }
+            
+            if (projectId) {
+                document.getElementById('projectId').value = projectId;
+                tester.setProjectId(projectId);
+            }
+            
+            alert('Configuration loaded!');
+        }
+
+        // Load saved config on page load
+        window.addEventListener('load', loadConfig);
+    </script>
+</body>
+</html>

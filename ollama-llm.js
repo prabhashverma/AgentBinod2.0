@@ -2,7 +2,7 @@
 class OllamaLLMManager {
   constructor() {
     this.baseUrl = 'http://localhost:11434';
-    this.modelName = 'llama3.2:3b'; // Default model - matches your installed model
+    this.modelName = 'gemma3'; // Using Gemma3 model
     this.isInitialized = false;
     this.isLoading = false;
     this.availableModels = [];
@@ -141,10 +141,13 @@ class OllamaLLMManager {
     
     // Determine if this is a content question or an action request
     const isContentQuestion = this.isContentQuestion(task);
+    console.log('Task analysis:', { task, isContentQuestion });
     
-    let prompt = `You are an AI assistant that helps users interact with web pages and answer questions about page content. 
+    let prompt = `You are a helpful AI assistant that can read and interact with web pages. Be conversational, friendly, and provide detailed, useful responses.
 
 IMPORTANT: You can ONLY use information that is explicitly visible on the webpage. You cannot make up, infer, or assume any information not directly stated on the page. If information is not clearly visible, say "This information is not visible on the page."
+
+RESPONSE STYLE: Be natural and conversational. Provide detailed, helpful answers that directly address what the user is asking. Use bullet points, examples, and clear explanations.
 
 USER REQUEST: "${task}"
 
@@ -186,27 +189,47 @@ DOM STRUCTURE ANALYSIS:
 - Data Attributes: ${pageContext.dataAttributes ? pageContext.dataAttributes.slice(0, 5).join(', ') : 'None'}
 
 ${isContentQuestion ? 
-`THIS IS A CONTENT QUESTION - ANSWER DIRECTLY:
-The user is asking a question about the page content. Provide a direct, helpful answer using ONLY the page information above.
+`THIS IS AN INFORMATION REQUEST - PROVIDE A HELPFUL ANSWER:
+The user is asking for information about the page content. DO NOT propose any actions. Just provide a helpful answer.
 
-CRITICAL: Only use information that is explicitly visible on the page. Do not make up, infer, or assume any information. If you cannot find the information on the page, say "This information is not visible on the page."
+CRITICAL: This is NOT an action request. The user wants INFORMATION, not actions.
+
+RESPONSE GUIDELINES:
+- Be conversational and friendly
+- Provide detailed, useful information
+- Use bullet points and examples when helpful
+- Explain things clearly and thoroughly
+- Only use information that is explicitly visible on the page
+- If information is not clearly visible, say "This information is not visible on the page"
+- DO NOT suggest clicking, typing, or any other actions
 
 RESPOND IN THIS JSON FORMAT:
 {
   "action": "answer",
   "target": "page content",
-  "reasoning": "User asked a question about the page content",
+  "reasoning": "User asked about [topic], I found [specific information] on the page",
   "safety_level": "safe",
   "confidence": 0.95,
-  "answer": "Your direct answer to the user's question based ONLY on what is visible on the page"
+  "answer": "Your natural, conversational answer that directly addresses the user's question with helpful details and examples"
 }` : 
 `THIS IS AN ACTION REQUEST - PROPOSE AN ACTION:
 The user wants to perform an action on the page. Analyze the request and propose the appropriate action.
 
+AVAILABLE ACTIONS:
+- click: Click on buttons, links, or elements
+- type: Type text into input fields
+- scroll: Scroll up, down, or to specific positions
+- extract: Extract data from the page (reviews, products, jobs, news, etc.)
+- navigate: Go to different pages or sections
+- summarize: Provide a summary of page content
+- analyze: Analyze page content in detail
+- explain: Explain specific content or concepts
+- find: Find specific information or elements
+
 RESPOND IN THIS JSON FORMAT:
 {
-  "action": "click|type|search|extract|scroll|navigate|summarize|analyze|explain|find",
-  "target": "specific element or description",
+  "action": "click|type|scroll|extract|navigate|summarize|analyze|explain|find",
+  "target": "specific element, data type, or description",
   "reasoning": "detailed explanation of why this action is appropriate",
   "safety_level": "safe|moderate|dangerous",
   "confidence": 0.95,
@@ -250,32 +273,45 @@ Be specific about the target element and provide clear reasoning. Confidence sho
   }
 
   isContentQuestion(task) {
-    const questionWords = [
-      'what', 'where', 'when', 'why', 'how', 'who', 'which',
-      'is', 'are', 'was', 'were', 'do', 'does', 'did', 'can', 'could',
-      'will', 'would', 'should', 'tell', 'explain', 'describe', 'summarize'
-    ];
-    
-    const actionWords = [
-      'click', 'type', 'fill', 'submit', 'search', 'navigate', 'scroll',
-      'press', 'enter', 'select', 'choose', 'open', 'close'
-    ];
-    
     const taskLower = task.toLowerCase();
     
-    // Check if it starts with a question word or contains question indicators
-    const hasQuestionWords = questionWords.some(word => 
+    // Clear action requests - these should NOT be content questions
+    const clearActionWords = [
+      'click', 'click on', 'click the', 'type', 'type in', 'fill', 'fill out',
+      'submit', 'submit form', 'navigate', 'navigate to', 'go to', 'go to the',
+      'scroll', 'scroll down', 'scroll up', 'press', 'press the', 'enter',
+      'select', 'choose', 'open', 'close', 'close the'
+    ];
+    
+    // Check for clear action words first
+    const hasClearActionWords = clearActionWords.some(word => taskLower.includes(word));
+    if (hasClearActionWords) {
+      return false; // This is definitely an action request
+    }
+    
+    // Information request words - these should be content questions
+    const infoWords = [
+      'what', 'where', 'when', 'why', 'how', 'who', 'which',
+      'is', 'are', 'was', 'were', 'tell', 'explain', 'describe', 
+      'summarize', 'analyze', 'show me', 'find me', 'get me'
+    ];
+    
+    // Check for information request words
+    const hasInfoWords = infoWords.some(word => 
       taskLower.startsWith(word + ' ') || taskLower.includes(' ' + word + ' ')
     );
-    
-    // Check if it contains action words
-    const hasActionWords = actionWords.some(word => taskLower.includes(word));
     
     // Check for question marks
     const hasQuestionMark = task.includes('?');
     
-    // If it has question words or question marks and no action words, it's likely a content question
-    return (hasQuestionWords || hasQuestionMark) && !hasActionWords;
+    // If it has info words or question marks, it's a content question
+    if (hasInfoWords || hasQuestionMark) {
+      return true;
+    }
+    
+    // For ambiguous cases, default to content question (information request)
+    // This handles cases like "summarize this page" which should be information, not action
+    return true;
   }
 
   async callOllamaAPI(prompt) {

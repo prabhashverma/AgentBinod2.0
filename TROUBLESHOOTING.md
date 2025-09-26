@@ -1,107 +1,110 @@
-# 🔧 Troubleshooting Guide
+# Troubleshooting Guide
 
-## Current Issues and Solutions
+## 🔧 **Common Issues & Solutions**
 
-### 1. Service Worker Registration Failed (Status Code: 15)
-**Cause**: This usually indicates a syntax error or compatibility issue in the background script.
+### **1. "Could not establish connection" Error**
 
-**Solution**:
-1. **Reload the extension**: Go to `chrome://extensions/` and click the reload button
-2. **Check the console**: Look for specific error messages
-3. **Use the simplified background script**: I've created `background-simple.js` for better compatibility
+**Problem:** The content script isn't communicating with the side panel.
 
-### 2. "Cannot read properties of undefined (reading 'addListener')"
-**Cause**: Chrome APIs not available in the current context.
+**Solutions:**
+1. **Refresh the page** - This reloads the content script
+2. **Reload the extension** - Go to `chrome://extensions/` and click the reload button
+3. **Check the page type** - Some pages (chrome://, chrome-extension://) can't be accessed
 
-**Solution**:
-1. **Check Chrome version**: Requires Chrome 114+ for side panel support
-2. **Verify extension permissions**: Ensure all required permissions are granted
-3. **Check console logs**: Look for the debug output I added
+**What the AI will say:**
+```
+I'm having trouble reading this page. The page might not be fully loaded or the content script might not be injected.
 
-## Step-by-Step Fix Process
-
-### Step 1: Clear All Errors
-1. Go to `chrome://extensions/`
-2. Find "AI Agent Side Panel"
-3. Click "Clear all" in the errors section
-4. Click the reload button (circular arrow)
-
-### Step 2: Test with Debug Script
-1. Open any webpage
-2. Open Developer Tools (F12)
-3. Go to Console tab
-4. Look for debug output starting with "=== AI Agent Extension Debug ==="
-5. Check what APIs are available
-
-### Step 3: Verify Extension Loading
-1. Check that the extension shows as "Enabled" (blue toggle on)
-2. Verify the service worker shows as "Active" (not "Inactive")
-3. Look for any remaining error messages
-
-### Step 4: Test Basic Functionality
-1. Click the extension icon in the toolbar
-2. The side panel should open
-3. Try entering a simple task like "Click any button"
-
-## Common Solutions
-
-### If Service Worker Still Fails:
-```javascript
-// Use this minimal background script instead
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log('Message received:', message);
-  sendResponse({ status: 'ok' });
-  return true;
-});
+Please try refreshing the page and asking again.
 ```
 
-### If Side Panel Doesn't Open:
-1. **Check Chrome version**: Must be Chrome 114+
-2. **Try incognito mode**: Test if it's a profile issue
-3. **Disable other extensions**: Check for conflicts
+### **2. "Page content not accessible" Error**
 
-### If Content Script Fails:
-1. **Check page permissions**: Some pages block content scripts
-2. **Try different websites**: Test on various sites
-3. **Check console errors**: Look for specific error messages
+**Problem:** The content script can't read the page content.
 
-## Debug Information
+**Solutions:**
+1. **Wait for page to load** - Some pages take time to load
+2. **Check if page is interactive** - Some pages need user interaction first
+3. **Try a different page** - Some pages have restrictions
 
-The debug script will show:
-- ✅ Available Chrome APIs
-- ✅ Context information
-- ✅ Error details
-- ✅ Component availability
+### **3. "No content found" Error**
 
-## Quick Fix Commands
+**Problem:** The AI can't find the requested content on the page.
 
-### Reload Extension:
-1. Go to `chrome://extensions/`
-2. Click reload button on AI Agent Side Panel
+**Solutions:**
+1. **Be more specific** - "Find reviews" instead of "Find content"
+2. **Check if content exists** - The page might not have that type of content
+3. **Try different keywords** - "Find products" instead of "Find items"
 
-### Clear Extension Data:
-1. Go to `chrome://extensions/`
-2. Click "Details" on AI Agent Side Panel
-3. Click "Extension options" (if available)
-4. Clear any stored data
+### **4. Ollama Connection Issues**
 
-### Reset Extension:
-1. Remove the extension
-2. Reload the page
-3. Reinstall the extension
+**Problem:** The AI model isn't responding.
 
-## Still Having Issues?
+**Solutions:**
+1. **Check if Ollama is running:**
+   ```bash
+   ollama list
+   ```
 
-If problems persist:
-1. **Check Chrome version**: Must be 114+ for side panel
-2. **Try different browser**: Test in Edge or Firefox
-3. **Check system requirements**: Ensure adequate permissions
-4. **Report specific errors**: Include console output and Chrome version
+2. **Start Ollama:**
+   ```bash
+   ollama serve
+   ```
 
-## Expected Behavior After Fix
+3. **Check the model:**
+   ```bash
+   ollama run llama3.1:8b "Hello"
+   ```
 
-✅ Extension loads without errors  
-✅ Service worker shows as "Active"  
-✅ Side panel opens when clicking extension icon  
-✅ No "addListener" errors in console  
-✅ Debug script shows all APIs available  
+### **5. Extension Not Working**
+
+**Problem:** The extension isn't loading or working.
+
+**Solutions:**
+1. **Check manifest.json** - Make sure all files are included
+2. **Reload the extension** - Go to `chrome://extensions/` and reload
+3. **Check console errors** - Open Developer Tools and check for errors
+4. **Restart Chrome** - Sometimes a restart helps
+
+## 🚀 **Quick Fixes**
+
+### **For Connection Errors:**
+1. Refresh the page
+2. Reload the extension
+3. Try a different page
+
+### **For Content Issues:**
+1. Wait for page to load completely
+2. Try scrolling the page
+3. Be more specific in your requests
+
+### **For AI Issues:**
+1. Check if Ollama is running
+2. Try a simple test: "Hello"
+3. Check the browser console for errors
+
+## 📋 **Debug Steps**
+
+1. **Open Developer Tools** (F12)
+2. **Check Console** for error messages
+3. **Check Network** tab for failed requests
+4. **Check Extensions** tab for extension errors
+
+## 💡 **Best Practices**
+
+1. **Always refresh the page** after installing the extension
+2. **Wait for pages to load** before asking questions
+3. **Be specific** in your requests
+4. **Check Ollama** is running before using the AI
+5. **Use simple requests** first to test functionality
+
+## 🆘 **Still Having Issues?**
+
+If you're still having problems:
+
+1. **Check the console** for specific error messages
+2. **Try a different page** to see if it's page-specific
+3. **Restart Chrome** completely
+4. **Reinstall the extension** if needed
+
+The extension should work on most websites, but some pages (like chrome:// pages) can't be accessed for security reasons.

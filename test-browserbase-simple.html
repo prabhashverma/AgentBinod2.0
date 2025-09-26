@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrowserBase Simple Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .test-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        .test-button:hover {
+            background: #0056b3;
+        }
+        .test-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 BrowserBase Simple Test</h1>
+        <p>Quick test of BrowserBase integration with your API key.</p>
+        
+        <button id="testConnection" class="test-button">Test Connection</button>
+        <button id="testSession" class="test-button">Test Session</button>
+        <button id="testNavigation" class="test-button">Test Navigation</button>
+        <button id="testExtraction" class="test-button">Test Extraction</button>
+        
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script src="browser-reasoning.js"></script>
+    <script>
+        const resultDiv = document.getElementById('result');
+        const testConnectionBtn = document.getElementById('testConnection');
+        const testSessionBtn = document.getElementById('testSession');
+        const testNavigationBtn = document.getElementById('testNavigation');
+        const testExtractionBtn = document.getElementById('testExtraction');
+
+        let browserReasoning = null;
+
+        function showResult(message, type = 'info') {
+            resultDiv.style.display = 'block';
+            resultDiv.className = `result ${type}`;
+            resultDiv.textContent = message;
+        }
+
+        async function testConnection() {
+            showResult('Testing connection to BrowserBase...', 'info');
+            
+            try {
+                const response = await fetch('https://api.browserbase.com/v1/projects', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': 'Bearer bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE',
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    showResult(`✅ Connection successful!\n\nProjects found: ${data.length}\n\nProject details:\n${JSON.stringify(data, null, 2)}`, 'success');
+                } else {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+            } catch (error) {
+                showResult(`❌ Connection failed: ${error.message}`, 'error');
+            }
+        }
+
+        async function testSession() {
+            showResult('Creating BrowserBase session...', 'info');
+            
+            try {
+                browserReasoning = new BrowserReasoning();
+                const success = await browserReasoning.initialize('bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE');
+                
+                if (success) {
+                    showResult(`✅ Session created successfully!\n\nSession ID: ${browserReasoning.sessionId}\n\nBrowserBase is ready for automation.`, 'success');
+                } else {
+                    throw new Error('Failed to initialize BrowserBase session');
+                }
+            } catch (error) {
+                showResult(`❌ Session creation failed: ${error.message}`, 'error');
+            }
+        }
+
+        async function testNavigation() {
+            if (!browserReasoning || !browserReasoning.isInitialized) {
+                showResult('❌ Please create a session first by clicking "Test Session"', 'error');
+                return;
+            }
+
+            showResult('Navigating to example.com...', 'info');
+            
+            try {
+                const result = await browserReasoning.navigateToPage('https://example.com');
+                showResult(`✅ Navigation successful!\n\nResult: ${JSON.stringify(result, null, 2)}`, 'success');
+            } catch (error) {
+                showResult(`❌ Navigation failed: ${error.message}`, 'error');
+            }
+        }
+
+        async function testExtraction() {
+            if (!browserReasoning || !browserReasoning.isInitialized) {
+                showResult('❌ Please create a session first by clicking "Test Session"', 'error');
+                return;
+            }
+
+            showResult('Extracting data from the page...', 'info');
+            
+            try {
+                const result = await browserReasoning.extractData(['h1', 'p', 'a']);
+                showResult(`✅ Data extraction successful!\n\nExtracted data: ${JSON.stringify(result, null, 2)}`, 'success');
+            } catch (error) {
+                showResult(`❌ Data extraction failed: ${error.message}`, 'error');
+            }
+        }
+
+        // Event listeners
+        testConnectionBtn.addEventListener('click', testConnection);
+        testSessionBtn.addEventListener('click', testSession);
+        testNavigationBtn.addEventListener('click', testNavigation);
+        testExtractionBtn.addEventListener('click', testExtraction);
+
+        // Auto-test connection on page load
+        window.addEventListener('load', () => {
+            showResult('Ready to test BrowserBase integration with your API key: bb_live_Ik3SPoNO1HA3FVFkVipri0-FsZE\n\nClick "Test Connection" to start.', 'info');
+        });
+    </script>
+</body>
+</html>

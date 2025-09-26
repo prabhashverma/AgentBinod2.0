@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Ollama Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .test-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        .test-button:hover {
+            background: #0056b3;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Simple Ollama Test</h1>
+        <p>Testing if your browser can connect to Ollama.</p>
+        
+        <button class="test-button" onclick="testConnection()">Test Connection</button>
+        <button class="test-button" onclick="testGeneration()">Test Generation</button>
+        
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        function showResult(message, type = 'info') {
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = `result ${type}`;
+            resultDiv.textContent = message;
+        }
+
+        async function testConnection() {
+            showResult('Testing connection to Ollama...', 'info');
+            
+            try {
+                const response = await fetch('http://localhost:11434/api/tags', {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    showResult(`✅ Connection successful!\n\nModels available: ${JSON.stringify(data, null, 2)}`, 'success');
+                } else {
+                    showResult(`❌ Connection failed!\n\nStatus: ${response.status}\nStatus Text: ${response.statusText}`, 'error');
+                }
+            } catch (error) {
+                showResult(`❌ Error: ${error.message}\n\nThis means:\n- Ollama is not running\n- CORS is not enabled\n- Firewall is blocking`, 'error');
+            }
+        }
+
+        async function testGeneration() {
+            showResult('Testing model generation...', 'info');
+            
+            try {
+                const response = await fetch('http://localhost:11434/api/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        model: 'gemma3',
+                        prompt: 'Hello, this is a test. Please respond with "Test successful".',
+                        stream: false
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    showResult(`✅ Generation successful!\n\nResponse: ${data.response}`, 'success');
+                } else {
+                    showResult(`❌ Generation failed!\n\nStatus: ${response.status}`, 'error');
+                }
+            } catch (error) {
+                showResult(`❌ Generation error: ${error.message}`, 'error');
+            }
+        }
+
+        // Auto-test on page load
+        window.addEventListener('load', () => {
+            showResult('Ready to test Ollama connection...\n\nClick "Test Connection" to start.', 'info');
+        });
+    </script>
+</body>
+</html>
