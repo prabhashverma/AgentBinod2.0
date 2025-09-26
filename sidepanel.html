@@ -35,7 +35,6 @@
       <div class="chat-input-wrapper">
         <textarea 
           id="chatInput" 
-          placeholder="Type your message here... (e.g., 'What is this page about?', 'Summarize this article', 'Find all the links', 'Explain this concept', 'Click the login button')"
           rows="3"
         ></textarea>
         <button id="sendMessage" class="send-button">
@@ -51,6 +50,7 @@
         <button class="quick-action-btn" data-action="find all links">Find Links</button>
         <button class="quick-action-btn" data-action="click login button">Click Login</button>
         <button class="quick-action-btn" data-action="search for">Search</button>
+        <button id="showExtractedInfo" class="quick-action-btn info-btn">📊 Show Extracted Info</button>
       </div>
     </div>
 
@@ -70,6 +70,40 @@
           <button id="checkModelStatus" class="btn btn-small">Check AI Status</button>
           <button id="retryInitialization" class="btn btn-small">Retry AI Init</button>
           <button id="clearChat" class="btn btn-small">Clear Chat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Extracted Info Modal -->
+  <div id="extractedInfoModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>📊 Extracted Page Information</h2>
+        <button id="closeModal" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="info-section">
+          <h3>📝 Text Content</h3>
+          <div id="textContent" class="info-content"></div>
+        </div>
+        
+        <div class="info-section">
+          <h3>🖼️ Screenshot</h3>
+          <div id="screenshotContent" class="info-content">
+            <img id="screenshotImage" style="max-width: 100%; display: none;">
+            <div id="screenshotStatus">No screenshot available</div>
+          </div>
+        </div>
+        
+        <div class="info-section">
+          <h3>🎯 Interactive Elements</h3>
+          <div id="elementsContent" class="info-content"></div>
+        </div>
+        
+        <div class="info-section">
+          <h3>📊 Page Analysis</h3>
+          <div id="analysisContent" class="info-content"></div>
         </div>
       </div>
     </div>

@@ -112,24 +112,50 @@ class OllamaLLMManager {
     }
   }
 
-  async generateResponse(task, pageContext) {
-    if (!this.isInitialized) {
-      throw new Error("LLM not initialized. Please ensure Ollama is running.");
-    }
+        async generateResponse(task, pageContext) {
+          if (!this.isInitialized) {
+            throw new Error("LLM not initialized. Please ensure Ollama is running.");
+          }
+      
+          try {
+            // Check if we have screenshot data for vision analysis
+            const hasScreenshot = pageContext.screenshot && pageContext.screenshot.success;
+            
+            if (hasScreenshot) {
+              console.log("Using vision model for screenshot analysis");
+              return await this.generateVisionResponse(task, pageContext);
+            } else {
+              console.log("Using text-only model");
+              return await this.generateTextResponse(task, pageContext);
+            }
+            
+          } catch (error) {
+            console.error("Ollama API error:", error);
+            throw error;
+          }
+        }
 
+  async generateTextResponse(task, pageContext) {
+    // Create a comprehensive prompt for web automation
+    const prompt = this.createWebAutomationPrompt(task, pageContext);
+    
+    // Generate response using Ollama
+    const response = await this.callOllamaAPI(prompt);
+    
+    // Parse the response into our expected format
+    return this.parseWebAutomationResponse(response, task, pageContext);
+  }
+
+  async generateVisionResponse(task, pageContext) {
     try {
-      // Create a comprehensive prompt for web automation
-      const prompt = this.createWebAutomationPrompt(task, pageContext);
+      // Use vision model for image analysis
+      const prompt = this.createVisionPrompt(task, pageContext);
+      const response = await this.callVisionAPI(prompt, pageContext.screenshot.dataURL);
       
-      // Generate response using Ollama
-      const response = await this.callOllamaAPI(prompt);
-      
-      // Parse the response into our expected format
       return this.parseWebAutomationResponse(response, task, pageContext);
-      
     } catch (error) {
-      console.error("Ollama API error:", error);
-      throw error;
+      console.warn("Vision model failed, falling back to text-only:", error);
+      return await this.generateTextResponse(task, pageContext);
     }
   }
 
@@ -439,6 +465,88 @@ Be specific about the target element and provide clear reasoning. Confidence sho
       isOllama: true,
       availableModels: this.availableModels.length
     };
+  }
+
+  // Vision-specific methods
+  createVisionPrompt(task, pageContext) {
+    const elements = pageContext.keyElements || [];
+    const pageContent = pageContext.content || '';
+    
+    return `You are a helpful AI assistant that can analyze web page screenshots and provide detailed information about what you see.
+
+USER REQUEST: "${task}"
+
+PAGE CONTEXT:
+- Title: ${pageContext.title || 'Unknown'}
+- URL: ${pageContext.url || 'Unknown'}
+- Page Type: ${pageContext.pageType || 'general'}
+
+AVAILABLE INTERACTIVE ELEMENTS:
+${elements.map(el => `- ${el.type || el.tagName}: "${el.description || el.text || 'Element'}"`).join('\n')}
+
+PAGE CONTENT (for reference):
+${pageContent ? pageContent.substring(0, 1000) + (pageContent.length > 1000 ? '...' : '') : 'No content available'}
+
+INSTRUCTIONS:
+1. Analyze the screenshot carefully and describe what you see
+2. Identify any text, buttons, forms, images, or interactive elements
+3. Answer the user's question based on what's visible in the image
+4. If you can see specific elements, describe their location and appearance
+5. Be specific about colors, layout, and visual elements you observe
+
+RESPOND IN THIS JSON FORMAT:
+{
+  "action": "answer|click|type|scroll|extract|navigate|summarize|analyze|explain|find",
+  "target": "specific element or description of what you see",
+  "reasoning": "detailed explanation of what you observe in the image and why this action is appropriate",
+  "safety_level": "safe|moderate|dangerous",
+  "confidence": 0.95,
+  "visual_description": "detailed description of what you see in the screenshot",
+  "answer": "your response to the user's question based on the visual analysis",
+  "suggested_text": "text to type if action is 'type'",
+  "summary": "brief summary of what you see (if action is 'summarize')",
+  "content_analysis": "detailed analysis of the visual content (if action is 'analyze')",
+  "explanation": "detailed explanation (if action is 'explain')",
+  "found_items": "list of visual elements you can identify (if action is 'find')"
+}
+
+Be specific about what you can actually see in the image. If something is not clearly visible, say so.`;
+  }
+
+  async callVisionAPI(prompt, imageDataURL) {
+    // Convert data URL to base64
+    const base64Data = imageDataURL.split(',')[1];
+    
+    const response = await fetch(`${this.baseUrl}/api/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.modelName, // Should be a vision model like llava, bakllava, etc.
+        prompt: prompt,
+        images: [base64Data],
+        stream: false,
+        options: {
+          temperature: 0.3,
+          top_p: 0.9,
+          max_tokens: 2000
+        }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Ollama Vision API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.response;
+  }
+
+  // Check if current model supports vision
+  isVisionModel() {
+    const visionModels = ['llava', 'bakllava', 'moondream', 'llava-llama3', 'llava-v1.6'];
+    return visionModels.some(model => this.modelName.toLowerCase().includes(model));
   }
 
   // Helper method to install Ollama (for user reference)

@@ -32,6 +32,11 @@ class ChatInterface {
     
     // Quick action buttons
     this.quickActionBtns = document.querySelectorAll('.quick-action-btn');
+    
+    // Modal elements
+    this.showExtractedInfo = document.getElementById('showExtractedInfo');
+    this.extractedInfoModal = document.getElementById('extractedInfoModal');
+    this.closeModal = document.getElementById('closeModal');
   }
 
   bindEvents() {
@@ -66,6 +71,17 @@ class ChatInterface {
     this.checkModelStatus.addEventListener('click', () => this.checkModelStatus());
     this.retryInitialization.addEventListener('click', () => this.retryInitialization());
     this.clearChat.addEventListener('click', () => this.clearChat());
+    
+    // Modal events
+    this.showExtractedInfo.addEventListener('click', () => this.showExtractedInfoModal());
+    this.closeModal.addEventListener('click', () => this.closeExtractedInfoModal());
+    
+    // Close modal when clicking outside
+    this.extractedInfoModal.addEventListener('click', (e) => {
+      if (e.target === this.extractedInfoModal) {
+        this.closeExtractedInfoModal();
+      }
+    });
   }
 
   async initializeLLM() {
@@ -168,7 +184,7 @@ class ChatInterface {
     // Check if we have a connection issue
     if (pageContext.error) {
       this.addMessage('assistant', `I'm having trouble reading this page. ${pageContext.summary}\n\nPlease try refreshing the page and asking again.`);
-      this.hideTypingIndicator();
+    this.hideTypingIndicator();
       return;
     }
     
@@ -262,7 +278,7 @@ class ChatInterface {
           if (pageData.length > 0) {
             currentPage++;
             allData.push({ page: currentPage, data: pageData });
-          } else {
+      } else {
             break; // No more data, stop
           }
       } else {
@@ -697,7 +713,7 @@ Provide your reasoning process:
             target: response.target
           });
           this.addMessage('assistant', `✅ Done! I clicked on ${response.target}.`);
-        } catch (error) {
+    } catch (error) {
           this.addMessage('assistant', `I tried to click on ${response.target}, but the page might not be ready. Please try refreshing the page.`);
         }
       } else if (response.action === 'type') {
@@ -909,6 +925,290 @@ Provide your reasoning process:
 
   scrollToBottom() {
     this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+  }
+
+  async showExtractedInfoModal() {
+    try {
+      this.addMessage('assistant', '📊 Extracting page information...');
+      
+      // First try to inject content script if not present
+      await this.ensureContentScriptLoaded();
+      
+      // Get page content using the content script
+      const pageContent = await this.getPageContent();
+      
+      // Populate modal with extracted data
+      this.populateModalContent(pageContent);
+      
+      // Show modal
+      this.extractedInfoModal.style.display = 'block';
+      
+    } catch (error) {
+      console.error('Error extracting page info:', error);
+      
+      // Try fallback method if content script fails
+      try {
+        this.addMessage('assistant', '🔄 Content script not available, using fallback method...');
+        const fallbackContent = await this.getFallbackPageContent();
+        this.populateModalContent(fallbackContent);
+        this.extractedInfoModal.style.display = 'block';
+      } catch (fallbackError) {
+        console.error('Fallback method also failed:', fallbackError);
+        this.addMessage('assistant', `❌ **Error extracting page information:** ${error.message}\n\n**Fallback also failed:** ${fallbackError.message}`);
+      }
+    }
+  }
+
+  closeExtractedInfoModal() {
+    this.extractedInfoModal.style.display = 'none';
+  }
+
+  async ensureContentScriptLoaded() {
+    return new Promise((resolve, reject) => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]) {
+          // Try to inject content script if not already present
+          chrome.scripting.executeScript({
+            target: { tabId: tabs[0].id },
+            files: ['content.js']
+          }).then(() => {
+            console.log('Content script injected successfully');
+            // Wait a moment for the script to initialize
+            setTimeout(resolve, 2000);
+          }).catch((error) => {
+            console.log('Content script injection failed:', error);
+            // This might fail if script is already loaded, which is fine
+            resolve();
+          });
+        } else {
+          reject(new Error('No active tab found'));
+        }
+      });
+    });
+  }
+
+  async getPageContent() {
+    return new Promise((resolve, reject) => {
+      // Set timeout for the request
+      const timeout = setTimeout(() => {
+        reject(new Error('Request timeout - content script may not be loaded'));
+      }, 10000); // 10 second timeout
+
+      // Send message to content script to get page content
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]) {
+          chrome.tabs.sendMessage(tabs[0].id, { action: 'getPageContent' }, (response) => {
+            clearTimeout(timeout);
+            
+            if (chrome.runtime.lastError) {
+              console.error('Chrome runtime error:', chrome.runtime.lastError);
+              reject(new Error(`Extension error: ${chrome.runtime.lastError.message}`));
+            } else if (response && response.success) {
+              console.log('Page content received successfully');
+              resolve(response.data);
+      } else {
+              console.error('Failed to get page content:', response);
+              reject(new Error(response?.error || 'Failed to get page content'));
+      }
+          });
+    } else {
+          clearTimeout(timeout);
+          reject(new Error('No active tab found'));
+        }
+      });
+    });
+  }
+
+  async getFallbackPageContent() {
+    // Fallback method that works without content script
+    return new Promise((resolve) => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]) {
+          // Try to get basic tab information
+          chrome.tabs.get(tabs[0].id, (tab) => {
+            // Try to capture screenshot using browser API
+            this.captureFallbackScreenshot(tabs[0].id).then((screenshotResult) => {
+              const fallbackContent = {
+                title: tab.title || 'Unknown Page',
+                url: tab.url || 'Unknown',
+                pageType: this.detectPageType(tab.url),
+                content: {
+                  title: tab.title || 'No title available',
+                  url: tab.url || 'No URL available',
+                  status: 'Content script not available - using fallback method',
+                  note: 'This is fallback data. Screenshot captured using browser API.'
+                },
+                keyElements: [],
+                screenshot: screenshotResult,
+                timestamp: new Date().toISOString(),
+                method: 'fallback',
+                limitations: [
+                  'No page content extraction',
+                  'No interactive element detection',
+                  'Limited to basic tab information',
+                  'Screenshot captured via browser API'
+                ]
+              };
+              resolve(fallbackContent);
+            }).catch((error) => {
+              // If screenshot fails, still provide basic info
+              const fallbackContent = {
+                title: tab.title || 'Unknown Page',
+                url: tab.url || 'Unknown',
+                pageType: this.detectPageType(tab.url),
+                content: {
+                  title: tab.title || 'No title available',
+                  url: tab.url || 'No URL available',
+                  status: 'Content script not available - limited information',
+                  note: 'This is fallback data. For full page analysis, ensure the content script is loaded.'
+                },
+                keyElements: [],
+                screenshot: {
+                  success: false,
+                  error: 'Screenshot capture failed: ' + error.message,
+                  method: 'fallback'
+                },
+                timestamp: new Date().toISOString(),
+                method: 'fallback',
+                limitations: [
+                  'No page content extraction',
+                  'No screenshot capture',
+                  'No interactive element detection',
+                  'Limited to basic tab information'
+                ]
+              };
+              resolve(fallbackContent);
+            });
+          });
+        } else {
+          resolve({
+            title: 'No Active Tab',
+            url: 'Unknown',
+            pageType: 'general',
+            content: {
+              title: 'No active tab found',
+              url: 'Unknown',
+              status: 'No active tab available',
+              note: 'Please navigate to a webpage and try again.'
+            },
+            keyElements: [],
+            screenshot: {
+              success: false,
+              error: 'No active tab',
+              method: 'fallback'
+            },
+            timestamp: new Date().toISOString(),
+            method: 'fallback'
+          });
+        }
+      });
+    });
+  }
+
+  async captureFallbackScreenshot(tabId) {
+    return new Promise((resolve) => {
+      try {
+        chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 80 }, (dataURL) => {
+          if (chrome.runtime.lastError) {
+            resolve({
+              success: false,
+              error: chrome.runtime.lastError.message,
+              method: 'fallback-browser-api'
+            });
+          } else {
+            resolve({
+              success: true,
+              dataURL: dataURL,
+              method: 'fallback-browser-api'
+            });
+          }
+        });
+      } catch (error) {
+        resolve({
+          success: false,
+          error: error.message,
+          method: 'fallback-browser-api'
+        });
+      }
+    });
+  }
+
+  detectPageType(url) {
+    if (!url) return 'unknown';
+    
+    if (url.includes('google.com')) return 'search';
+    if (url.includes('youtube.com')) return 'video';
+    if (url.includes('github.com')) return 'code';
+    if (url.includes('stackoverflow.com')) return 'forum';
+    if (url.includes('wikipedia.org')) return 'encyclopedia';
+    if (url.includes('news.') || url.includes('bbc.com') || url.includes('cnn.com')) return 'news';
+    if (url.includes('shop') || url.includes('store') || url.includes('amazon.com')) return 'ecommerce';
+    if (url.includes('login') || url.includes('signin')) return 'authentication';
+    if (url.includes('dashboard') || url.includes('admin')) return 'dashboard';
+    
+    return 'general';
+  }
+
+  populateModalContent(pageContent) {
+    // Text Content
+    const textContent = document.getElementById('textContent');
+    if (pageContent.content) {
+      if (typeof pageContent.content === 'string') {
+        textContent.innerHTML = `<pre>${pageContent.content}</pre>`;
+    } else {
+        textContent.innerHTML = `<pre>${JSON.stringify(pageContent.content, null, 2)}</pre>`;
+      }
+    } else {
+      textContent.innerHTML = '<p>No text content available</p>';
+    }
+
+    // Screenshot
+    const screenshotImage = document.getElementById('screenshotImage');
+    const screenshotStatus = document.getElementById('screenshotStatus');
+    
+    if (pageContent.screenshot && pageContent.screenshot.success && pageContent.screenshot.dataURL) {
+      screenshotImage.src = pageContent.screenshot.dataURL;
+      screenshotImage.style.display = 'block';
+      screenshotStatus.style.display = 'none';
+    } else {
+      screenshotImage.style.display = 'none';
+      screenshotStatus.style.display = 'block';
+      screenshotStatus.textContent = pageContent.screenshot?.error || 'No screenshot available';
+    }
+
+    // Interactive Elements
+    const elementsContent = document.getElementById('elementsContent');
+    if (pageContent.keyElements && pageContent.keyElements.length > 0) {
+      const elementsHtml = pageContent.keyElements.map(element => 
+        `<div style="margin-bottom: 8px; padding: 8px; background: #f8f9fa; border-radius: 4px;">
+          <strong>${element.type || element.tagName}:</strong> ${element.description || element.text || 'Element'}
+          ${element.selector ? `<br><small>Selector: ${element.selector}</small>` : ''}
+        </div>`
+      ).join('');
+      elementsContent.innerHTML = elementsHtml;
+    } else {
+      if (pageContent.method === 'fallback') {
+        elementsContent.innerHTML = '<p>⚠️ Interactive elements not available in fallback mode</p>';
+      } else {
+        elementsContent.innerHTML = '<p>No interactive elements found</p>';
+      }
+    }
+
+    // Page Analysis
+    const analysisContent = document.getElementById('analysisContent');
+    const analysis = {
+      title: pageContent.title || 'Unknown',
+      url: pageContent.url || 'Unknown',
+      pageType: pageContent.pageType || 'general',
+      totalElements: pageContent.keyElements?.length || 0,
+      hasScreenshot: pageContent.screenshot?.success || false,
+      screenshotMethod: pageContent.screenshot?.method || 'none',
+      timestamp: new Date().toISOString(),
+      method: pageContent.method || 'content-script',
+      limitations: pageContent.limitations || []
+    };
+    
+    analysisContent.innerHTML = `<pre>${JSON.stringify(analysis, null, 2)}</pre>`;
   }
 }
 

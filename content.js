@@ -101,6 +101,19 @@ class DOMAgent {
         }
         break;
         
+      case 'getPageContent':
+        try {
+          console.log('Content script: Getting page content for modal...');
+          const content = this.getComprehensivePageContent();
+          console.log('Content script: Page content extracted successfully');
+          
+          sendResponse({ success: true, data: content });
+        } catch (error) {
+          console.error('Content script: Error getting page content:', error);
+          sendResponse({ success: false, error: error.message });
+        }
+        return true; // Keep message channel open for async response
+        
       case 'EXECUTE_APPROVED_ACTION':
         this.executeApprovedAction();
         break;
@@ -683,7 +696,10 @@ class DOMAgent {
       // Technical details
       viewport: this.getViewportInfo(),
       scripts: this.extractScripts(),
-      styles: this.extractStyles()
+      styles: this.extractStyles(),
+      
+      // Visual content - NEW
+      screenshot: this.captureScreenshot()
     };
   }
 
@@ -1790,6 +1806,146 @@ class DOMAgent {
     } catch (error) {
       console.error('Error executing reasoning task:', error);
       return { success: false, error: error.message };
+    }
+  }
+
+        // NEW: Screenshot capture functionality
+        captureScreenshot() {
+          try {
+            console.log('Capturing screenshot...');
+            
+            // Use html2canvas library if available, otherwise fallback to canvas
+            if (typeof html2canvas !== 'undefined') {
+              return this.captureWithHtml2Canvas();
+            } else {
+              return this.captureWithCanvas();
+            }
+          } catch (error) {
+            console.error('Error capturing screenshot:', error);
+            return {
+              success: false,
+              error: error.message,
+              fallback: 'Screenshot capture failed - using text-only analysis'
+            };
+          }
+        }
+
+  captureWithHtml2Canvas() {
+    return new Promise((resolve) => {
+      html2canvas(document.body, {
+        allowTaint: true,
+        useCORS: true,
+        scale: 0.5, // Reduce size for performance
+        width: window.innerWidth,
+        height: window.innerHeight,
+        scrollX: 0,
+        scrollY: 0
+      }).then(canvas => {
+        const dataURL = canvas.toDataURL('image/jpeg', 0.8);
+        resolve({
+          success: true,
+          dataURL: dataURL,
+          width: canvas.width,
+          height: canvas.height,
+          method: 'html2canvas'
+        });
+      }).catch(error => {
+        console.warn('html2canvas failed, trying fallback:', error);
+        resolve(this.captureWithCanvas());
+      });
+    });
+  }
+
+  captureWithCanvas() {
+    try {
+      // Create a canvas element
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      
+      // Set canvas size to viewport
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      
+      // Fill with white background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Try to capture visible content using various methods
+      this.drawPageContent(ctx, canvas.width, canvas.height);
+      
+      const dataURL = canvas.toDataURL('image/jpeg', 0.8);
+      return {
+        success: true,
+        dataURL: dataURL,
+        width: canvas.width,
+        height: canvas.height,
+        method: 'canvas-fallback'
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message,
+        fallback: 'Canvas capture failed'
+      };
+    }
+  }
+
+  drawPageContent(ctx, width, height) {
+    // Draw a representation of the page content
+    ctx.fillStyle = '#000000';
+    ctx.font = '12px Arial';
+    
+    // Draw page title
+    ctx.fillText(`Page: ${document.title}`, 10, 20);
+    ctx.fillText(`URL: ${window.location.href}`, 10, 40);
+    
+    // Draw some basic page structure
+    let y = 60;
+    const elements = document.querySelectorAll('h1, h2, h3, p');
+    
+    for (let i = 0; i < Math.min(elements.length, 20); i++) {
+      const element = elements[i];
+      if (this.isElementVisible(element)) {
+        const text = element.textContent.trim().substring(0, 50);
+        if (text) {
+          ctx.fillText(text, 10, y);
+          y += 20;
+        }
+      }
+    }
+  }
+
+  // Alternative screenshot method using browser APIs
+  async captureWithBrowserAPI() {
+    try {
+      // This would require additional permissions in manifest
+      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.captureVisibleTab) {
+        return new Promise((resolve) => {
+          chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 80 }, (dataURL) => {
+            if (chrome.runtime.lastError) {
+              resolve({
+                success: false,
+                error: chrome.runtime.lastError.message,
+                fallback: 'Browser API capture failed'
+              });
+            } else {
+              resolve({
+                success: true,
+                dataURL: dataURL,
+                method: 'browser-api'
+              });
+            }
+          });
+        });
+      } else {
+        throw new Error('Browser API not available');
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message,
+        fallback: 'Browser API capture failed'
+      };
     }
   }
 }
