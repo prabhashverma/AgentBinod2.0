@@ -3,106 +3,83 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Agent</title>
+  <title>AI Assistant</title>
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
-  <div class="container">
-    <header class="header">
-      <h1>🤖 AI Agent</h1>
+  <div class="chat-container">
+    <!-- Header -->
+    <div class="chat-header">
+      <h1>🤖 AI Assistant</h1>
       <div class="status-indicator" id="statusIndicator">
         <span class="status-dot"></span>
         <span class="status-text">Ready</span>
       </div>
-    </header>
-
-    <div class="task-section">
-      <h2>Task Input</h2>
-      <textarea 
-        id="taskInput" 
-        placeholder="Describe what you want the AI agent to do on this page..."
-        rows="3"
-      ></textarea>
-      <div class="button-group">
-        <button id="startAgent" class="btn btn-primary">Start Agent</button>
-        <button id="stopAgent" class="btn btn-secondary" disabled>Stop Agent</button>
-        <button id="clearTask" class="btn btn-outline">Clear</button>
-      </div>
     </div>
 
-    <div class="observation-section">
-      <h2>Current Observation</h2>
-      <div class="observation-box" id="observationBox">
-        <div class="observation-placeholder">
-          Click "Start Agent" to begin observing the page
-        </div>
-      </div>
-      <div class="observation-controls">
-        <button id="refreshObservation" class="btn btn-small">Refresh</button>
-        <button id="highlightElements" class="btn btn-small">Highlight Elements</button>
-      </div>
-    </div>
-
-    <div class="reasoning-section">
-      <h2>AI Reasoning</h2>
-      <div class="reasoning-box" id="reasoningBox">
-        <div class="reasoning-placeholder">
-          AI reasoning will appear here...
+    <!-- Chat Messages -->
+    <div class="chat-messages" id="chatMessages">
+      <div class="message assistant-message">
+        <div class="message-avatar">🤖</div>
+        <div class="message-content">
+          <div class="message-text">
+            Hi! I'm your AI web assistant. I can help you interact with web pages by clicking buttons, filling forms, searching, and extracting information. What would you like me to help you with?
+          </div>
+          <div class="message-time">Just now</div>
         </div>
       </div>
     </div>
 
-    <div class="action-section">
-      <h2>Proposed Action</h2>
-      <div class="action-box" id="actionBox">
-        <div class="action-placeholder">
-          No action proposed yet
-        </div>
+    <!-- Chat Input -->
+    <div class="chat-input-container">
+      <div class="chat-input-wrapper">
+        <textarea 
+          id="chatInput" 
+          placeholder="Type your message here... (e.g., 'Click the login button', 'Search for products', 'Fill out this form')"
+          rows="3"
+        ></textarea>
+        <button id="sendMessage" class="send-button">
+          <span class="send-icon">➤</span>
+        </button>
       </div>
-      <div class="action-controls" id="actionControls" style="display: none;">
-        <button id="approveAction" class="btn btn-success">✓ Approve</button>
-        <button id="rejectAction" class="btn btn-danger">✗ Reject</button>
-        <button id="modifyAction" class="btn btn-warning">✏️ Modify</button>
-      </div>
-    </div>
-
-    <div class="safety-section">
-      <h2>Safety & Consent</h2>
-      <div class="safety-controls">
-        <label class="checkbox-label">
-          <input type="checkbox" id="autoApprove" />
-          Auto-approve safe actions
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="requireConfirmation" checked />
-          Require confirmation for all actions
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="logActions" checked />
-          Log all actions
-        </label>
-      </div>
-      <div class="safety-stats">
-        <div class="stat">
-          <span class="stat-label">Actions Taken:</span>
-          <span class="stat-value" id="actionCount">0</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Success Rate:</span>
-          <span class="stat-value" id="successRate">100%</span>
-        </div>
+      
+      <!-- Quick Actions -->
+      <div class="quick-actions">
+        <button class="quick-action-btn" data-action="click login button">Click Login</button>
+        <button class="quick-action-btn" data-action="search for">Search</button>
+        <button class="quick-action-btn" data-action="fill out form">Fill Form</button>
+        <button class="quick-action-btn" data-action="extract text">Extract Text</button>
       </div>
     </div>
 
-    <div class="log-section">
-      <h2>Activity Log</h2>
-      <div class="log-box" id="logBox">
-        <div class="log-entry">System initialized</div>
+    <!-- Settings Panel (Collapsible) -->
+    <div class="settings-panel" id="settingsPanel">
+      <div class="settings-header">
+        <h3>⚙️ Settings</h3>
+        <button id="toggleSettings" class="toggle-btn">▼</button>
       </div>
-      <button id="clearLog" class="btn btn-small">Clear Log</button>
+      <div class="settings-content" id="settingsContent">
+        <div class="setting-group">
+          <label class="setting-label">
+            <input type="checkbox" id="autoApprove" />
+            Auto-approve safe actions
+          </label>
+          <label class="setting-label">
+            <input type="checkbox" id="requireConfirmation" checked />
+            Require confirmation for actions
+          </label>
+        </div>
+        <div class="setting-group">
+          <button id="checkModelStatus" class="btn btn-small">Check AI Status</button>
+          <button id="retryInitialization" class="btn btn-small">Retry AI Init</button>
+          <button id="clearChat" class="btn btn-small">Clear Chat</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <script src="sidepanel.js"></script>
+  <script src="local-llm.js"></script>
+  <script src="ollama-llm.js"></script>
+  <script src="chat-panel.js"></script>
 </body>
 </html>

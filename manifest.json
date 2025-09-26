@@ -10,7 +10,8 @@
     "scripting"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "<all_urls>",
+    "http://localhost:11434/*"
   ],
   "background": {
     "service_worker": "background-simple.js"
@@ -18,7 +19,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["debug.js", "ai-reasoning.js", "content.js"],
+      "js": ["ai-reasoning.js", "content.js"],
       "run_at": "document_idle"
     }
   ],
