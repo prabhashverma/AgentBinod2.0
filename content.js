@@ -81,6 +81,30 @@ class DOMAgent {
         sendResponse({ observation: this.getCurrentObservation() });
         break;
         
+      case 'GET_COMPREHENSIVE_PAGE_CONTENT':
+        try {
+          const content = this.getComprehensivePageContent();
+          console.log('Sending comprehensive page content:', {
+            title: content.title,
+            url: content.url,
+            pageType: content.pageType,
+            contentLength: content.content?.length || 0
+          });
+          
+          // Show content extraction alert
+          const contentPreview = content.content ? 
+            content.content.substring(0, 300) + (content.content.length > 300 ? '...' : '') : 
+            'No content extracted';
+          
+          alert(`CONTENT SCRIPT EXTRACTED:\n\nTitle: ${content.title}\nURL: ${content.url}\nPage Type: ${content.pageType}\nContent Length: ${content.content?.length || 0}\n\nExtracted Content:\n${contentPreview}`);
+          
+          sendResponse({ content: content });
+        } catch (error) {
+          console.error('Error getting comprehensive page content:', error);
+          sendResponse({ content: null, error: error.message });
+        }
+        break;
+        
       case 'EXECUTE_APPROVED_ACTION':
         this.executeApprovedAction();
         break;
@@ -589,6 +613,575 @@ class DOMAgent {
       visibleElements: this.observationData?.visibleElements?.length || 0,
       keyElements: this.observationData?.keyElements?.slice(0, 3) || []
     };
+  }
+
+  getComprehensivePageContent() {
+    return {
+      title: document.title,
+      url: window.location.href,
+      timestamp: new Date().toISOString(),
+      
+      // Main content
+      content: this.extractPageText(),
+      fullText: this.extractFullPageText(),
+      allVisibleText: this.extractAllVisibleText(),
+      
+      // Interactive elements
+      keyElements: this.extractKeyElements(),
+      visibleElements: this.getVisibleElements(),
+      forms: this.extractForms(),
+      buttons: this.extractButtons(),
+      inputs: this.extractInputs(),
+      
+      // Page structure
+      headings: this.extractHeadings(),
+      links: this.extractLinks(),
+      images: this.extractImages(),
+      tables: this.extractTables(),
+      lists: this.extractLists(),
+      
+      // Content analysis
+      paragraphs: this.extractParagraphs(),
+      sections: this.extractSections(),
+      navigation: this.extractNavigation(),
+      
+      // DOM structure
+      domStructure: this.extractDOMStructure(),
+      cssClasses: this.extractCSSClasses(),
+      dataAttributes: this.extractDataAttributes(),
+      
+      // Metadata
+      meta: this.extractMetaData(),
+      schema: this.extractSchemaMarkup(),
+      
+      // Page characteristics
+      pageType: this.detectPageType(),
+      language: document.documentElement.lang || 'en',
+      wordCount: this.countWords(),
+      readingTime: this.estimateReadingTime(),
+      
+      // Technical details
+      viewport: this.getViewportInfo(),
+      scripts: this.extractScripts(),
+      styles: this.extractStyles()
+    };
+  }
+
+  extractPageText() {
+    // Comprehensive content extraction for any website
+    const contentSelectors = [
+      // Common content areas
+      'main', 'article', '.content', '#content', 
+      '.main-content', '.post-content', '.entry-content',
+      // Social media specific
+      '[data-testid="post_message"]', // Facebook posts
+      '[data-testid="tweet"]', // Twitter tweets
+      '.post', '.status', '.update', '.feed-item',
+      // News and blog content
+      '.article-body', '.post-body', '.entry-content',
+      '.story-content', '.news-content', '.blog-content',
+      // Generic content containers
+      '.container', '.wrapper', '.page-content',
+      // Specific to common frameworks
+      '[role="main"]', '[role="article"]', '[role="contentinfo"]'
+    ];
+    
+    let mainContent = '';
+    
+    // Try to find the main content area
+    for (const selector of contentSelectors) {
+      const element = document.querySelector(selector);
+      if (element && this.isElementVisible(element)) {
+        const text = element.innerText || element.textContent;
+        if (text && text.length > mainContent.length) {
+          mainContent = text;
+        }
+      }
+    }
+    
+    // If no specific content area found, get all visible text
+    if (!mainContent || mainContent.length < 100) {
+      mainContent = this.extractAllVisibleText();
+    }
+    
+    // Clean up text
+    return mainContent
+      .replace(/\s+/g, ' ')
+      .replace(/\n\s*\n/g, '\n')
+      .trim()
+      .substring(0, 5000); // Increased limit for comprehensive content
+  }
+
+  extractFullPageText() {
+    // Get ALL text content including navigation, headers, footers
+    const allText = document.body.innerText || document.body.textContent;
+    return allText
+      .replace(/\s+/g, ' ')
+      .replace(/\n\s*\n/g, '\n')
+      .trim()
+      .substring(0, 10000); // Increased for comprehensive analysis
+  }
+
+  extractAllVisibleText() {
+    // Extract text from all visible elements, organized by type
+    const visibleElements = [];
+    
+    // Get all text-containing elements
+    const textElements = document.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, li, td, th, a, button, label');
+    
+    textElements.forEach(element => {
+      if (this.isElementVisible(element)) {
+        const text = element.innerText?.trim() || element.textContent?.trim();
+        if (text && text.length > 3) { // Only meaningful text
+          visibleElements.push({
+            tag: element.tagName.toLowerCase(),
+            text: text,
+            className: element.className,
+            id: element.id
+          });
+        }
+      }
+    });
+    
+    // Sort by importance and combine
+    const importantElements = visibleElements.filter(el => 
+      ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'article', 'main'].includes(el.tag)
+    );
+    
+    const otherElements = visibleElements.filter(el => 
+      !['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'article', 'main'].includes(el.tag)
+    );
+    
+    // Combine important elements first, then others
+    const allText = [...importantElements, ...otherElements]
+      .map(el => el.text)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    
+    return allText.substring(0, 8000);
+  }
+
+  extractKeyElements() {
+    const elements = [];
+    const selectors = [
+      // Standard interactive elements
+      'button', 'a', 'input', 'select', 'textarea',
+      // Clickable elements
+      '[onclick]', '[role="button"]', '[tabindex]',
+      // Social media specific
+      '[data-testid*="button"]', '[data-testid*="link"]',
+      '[aria-label]', '[title]',
+      // Common interactive patterns
+      '.btn', '.button', '.link', '.clickable',
+      // Form elements
+      'label', 'fieldset', 'legend'
+    ];
+    
+    selectors.forEach(selector => {
+      document.querySelectorAll(selector).forEach(el => {
+        if (this.isElementVisible(el)) {
+          const text = el.innerText?.trim() || el.value || el.placeholder || el.getAttribute('aria-label') || '';
+          if (text) { // Only include elements with text
+            elements.push({
+              tagName: el.tagName.toLowerCase(),
+              text: text,
+              type: el.type || '',
+              href: el.href || '',
+              className: el.className,
+              id: el.id,
+              clickable: true,
+              description: this.getElementDescription(el),
+              role: el.getAttribute('role') || '',
+              ariaLabel: el.getAttribute('aria-label') || ''
+            });
+          }
+        }
+      });
+    });
+    
+    // Remove duplicates and sort by importance
+    const uniqueElements = elements.filter((el, index, arr) => 
+      arr.findIndex(e => e.text === el.text && e.tagName === el.tagName) === index
+    );
+    
+    return uniqueElements.slice(0, 30); // Increased limit for comprehensive coverage
+  }
+
+  getVisibleElements() {
+    return this.extractKeyElements();
+  }
+
+  extractHeadings() {
+    const headings = [];
+    document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(heading => {
+      headings.push({
+        level: parseInt(heading.tagName[1]),
+        text: heading.innerText?.trim(),
+        id: heading.id
+      });
+    });
+    return headings;
+  }
+
+  extractLinks() {
+    const links = [];
+    document.querySelectorAll('a[href]').forEach(link => {
+      if (this.isElementVisible(link)) {
+        links.push({
+          text: link.innerText?.trim(),
+          href: link.href,
+          external: !link.href.startsWith(window.location.origin)
+        });
+      }
+    });
+    return links.slice(0, 10); // Limit to 10 links
+  }
+
+  extractMetaData() {
+    const meta = {};
+    
+    // Get meta description
+    const description = document.querySelector('meta[name="description"]');
+    if (description) meta.description = description.content;
+    
+    // Get meta keywords
+    const keywords = document.querySelector('meta[name="keywords"]');
+    if (keywords) meta.keywords = keywords.content;
+    
+    // Get Open Graph data
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) meta.ogTitle = ogTitle.content;
+    
+    const ogDescription = document.querySelector('meta[property="og:description"]');
+    if (ogDescription) meta.ogDescription = ogDescription.content;
+    
+    return meta;
+  }
+
+  isElementVisible(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && 
+           rect.top < window.innerHeight && rect.bottom > 0;
+  }
+
+  getElementDescription(element) {
+    const text = element.innerText?.trim() || element.value || element.placeholder || '';
+    const type = element.type || element.tagName.toLowerCase();
+    return `${type}: ${text}`;
+  }
+
+  // Enhanced content extraction methods
+  extractForms() {
+    const forms = [];
+    document.querySelectorAll('form').forEach(form => {
+      const inputs = [];
+      form.querySelectorAll('input, select, textarea').forEach(input => {
+        inputs.push({
+          type: input.type || input.tagName.toLowerCase(),
+          name: input.name || '',
+          placeholder: input.placeholder || '',
+          required: input.required || false
+        });
+      });
+      
+      forms.push({
+        action: form.action || '',
+        method: form.method || 'get',
+        inputs: inputs,
+        submitButton: form.querySelector('input[type="submit"], button[type="submit"]')?.textContent || ''
+      });
+    });
+    return forms;
+  }
+
+  extractButtons() {
+    const buttons = [];
+    document.querySelectorAll('button, input[type="button"], input[type="submit"], [role="button"]').forEach(btn => {
+      if (this.isElementVisible(btn)) {
+        buttons.push({
+          text: btn.innerText?.trim() || btn.value || '',
+          type: btn.type || 'button',
+          className: btn.className,
+          id: btn.id,
+          onclick: btn.onclick ? 'has onclick' : ''
+        });
+      }
+    });
+    return buttons;
+  }
+
+  extractInputs() {
+    const inputs = [];
+    document.querySelectorAll('input, select, textarea').forEach(input => {
+      if (this.isElementVisible(input)) {
+        inputs.push({
+          type: input.type || input.tagName.toLowerCase(),
+          name: input.name || '',
+          placeholder: input.placeholder || '',
+          value: input.value || '',
+          required: input.required || false,
+          id: input.id || ''
+        });
+      }
+    });
+    return inputs;
+  }
+
+  extractImages() {
+    const images = [];
+    document.querySelectorAll('img').forEach(img => {
+      if (this.isElementVisible(img)) {
+        images.push({
+          src: img.src,
+          alt: img.alt || '',
+          title: img.title || '',
+          width: img.width,
+          height: img.height
+        });
+      }
+    });
+    return images.slice(0, 10); // Limit to 10 images
+  }
+
+  extractTables() {
+    const tables = [];
+    document.querySelectorAll('table').forEach(table => {
+      if (this.isElementVisible(table)) {
+        const headers = [];
+        const rows = [];
+        
+        // Extract headers
+        table.querySelectorAll('th').forEach(th => {
+          headers.push(th.innerText?.trim());
+        });
+        
+        // Extract first few rows
+        table.querySelectorAll('tr').slice(0, 5).forEach(tr => {
+          const row = [];
+          tr.querySelectorAll('td').forEach(td => {
+            row.push(td.innerText?.trim());
+          });
+          if (row.length > 0) rows.push(row);
+        });
+        
+        tables.push({
+          headers: headers,
+          rows: rows,
+          caption: table.querySelector('caption')?.innerText?.trim() || ''
+        });
+      }
+    });
+    return tables;
+  }
+
+  extractLists() {
+    const lists = [];
+    document.querySelectorAll('ul, ol').forEach(list => {
+      if (this.isElementVisible(list)) {
+        const items = [];
+        list.querySelectorAll('li').forEach(li => {
+          items.push(li.innerText?.trim());
+        });
+        
+        lists.push({
+          type: list.tagName.toLowerCase(),
+          items: items.slice(0, 10) // Limit to 10 items
+        });
+      }
+    });
+    return lists;
+  }
+
+  extractParagraphs() {
+    const paragraphs = [];
+    document.querySelectorAll('p').forEach(p => {
+      const text = p.innerText?.trim();
+      if (text && text.length > 20) { // Only meaningful paragraphs
+        paragraphs.push({
+          text: text,
+          wordCount: text.split(' ').length
+        });
+      }
+    });
+    return paragraphs.slice(0, 20); // Limit to 20 paragraphs
+  }
+
+  extractSections() {
+    const sections = [];
+    const sectionSelectors = ['section', 'article', 'div[class*="section"]', 'div[class*="content"]'];
+    
+    sectionSelectors.forEach(selector => {
+      document.querySelectorAll(selector).forEach(section => {
+        if (this.isElementVisible(section)) {
+          const heading = section.querySelector('h1, h2, h3, h4, h5, h6');
+          sections.push({
+            tag: section.tagName.toLowerCase(),
+            className: section.className,
+            heading: heading?.innerText?.trim() || '',
+            text: section.innerText?.trim().substring(0, 500) || ''
+          });
+        }
+      });
+    });
+    
+    return sections.slice(0, 15); // Limit to 15 sections
+  }
+
+  extractNavigation() {
+    const nav = [];
+    document.querySelectorAll('nav, [role="navigation"], .nav, .navigation, .menu').forEach(navEl => {
+      const links = [];
+      navEl.querySelectorAll('a').forEach(link => {
+        links.push({
+          text: link.innerText?.trim(),
+          href: link.href,
+          active: link.classList.contains('active') || link.getAttribute('aria-current') === 'page'
+        });
+      });
+      
+      nav.push({
+        type: navEl.tagName.toLowerCase(),
+        className: navEl.className,
+        links: links
+      });
+    });
+    return nav;
+  }
+
+  extractSchemaMarkup() {
+    const schema = [];
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(script => {
+      try {
+        const data = JSON.parse(script.textContent);
+        schema.push(data);
+      } catch (e) {
+        // Invalid JSON, skip
+      }
+    });
+    return schema;
+  }
+
+  detectPageType() {
+    const url = window.location.href.toLowerCase();
+    const title = document.title.toLowerCase();
+    
+    // Social media platforms
+    if (url.includes('facebook.com') || url.includes('fb.com')) return 'facebook';
+    if (url.includes('twitter.com') || url.includes('x.com')) return 'twitter';
+    if (url.includes('instagram.com')) return 'instagram';
+    if (url.includes('linkedin.com')) return 'linkedin';
+    if (url.includes('youtube.com')) return 'youtube';
+    if (url.includes('tiktok.com')) return 'tiktok';
+    if (url.includes('reddit.com')) return 'reddit';
+    
+    // E-commerce
+    if (url.includes('/product') || title.includes('product')) return 'product';
+    if (url.includes('/checkout') || title.includes('checkout')) return 'checkout';
+    
+    // Content pages
+    if (url.includes('/article') || title.includes('article')) return 'article';
+    if (url.includes('/blog') || title.includes('blog')) return 'blog';
+    if (url.includes('/news') || title.includes('news')) return 'news';
+    
+    // Functional pages
+    if (url.includes('/login') || title.includes('login')) return 'login';
+    if (url.includes('/signup') || title.includes('signup')) return 'signup';
+    if (url.includes('/search') || title.includes('search')) return 'search';
+    if (document.querySelector('form')) return 'form';
+    if (document.querySelector('table')) return 'data';
+    
+    return 'general';
+  }
+
+  countWords() {
+    const text = document.body.innerText || document.body.textContent;
+    return text.trim().split(/\s+/).length;
+  }
+
+  estimateReadingTime() {
+    const wordsPerMinute = 200;
+    const wordCount = this.countWords();
+    return Math.ceil(wordCount / wordsPerMinute);
+  }
+
+  // Enhanced DOM analysis methods
+  extractDOMStructure() {
+    const structure = {
+      totalElements: document.querySelectorAll('*').length,
+      visibleElements: document.querySelectorAll('*').length,
+      textNodes: 0,
+      elementTypes: {}
+    };
+    
+    // Count element types
+    document.querySelectorAll('*').forEach(el => {
+      const tag = el.tagName.toLowerCase();
+      structure.elementTypes[tag] = (structure.elementTypes[tag] || 0) + 1;
+    });
+    
+    return structure;
+  }
+
+  extractCSSClasses() {
+    const classes = new Set();
+    document.querySelectorAll('*').forEach(el => {
+      if (el.className && typeof el.className === 'string') {
+        el.className.split(' ').forEach(cls => {
+          if (cls.trim()) classes.add(cls.trim());
+        });
+      }
+    });
+    return Array.from(classes).slice(0, 50); // Limit to 50 most common classes
+  }
+
+  extractDataAttributes() {
+    const dataAttrs = new Set();
+    document.querySelectorAll('*').forEach(el => {
+      Array.from(el.attributes).forEach(attr => {
+        if (attr.name.startsWith('data-')) {
+          dataAttrs.add(attr.name);
+        }
+      });
+    });
+    return Array.from(dataAttrs).slice(0, 30);
+  }
+
+  getViewportInfo() {
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      devicePixelRatio: window.devicePixelRatio,
+      userAgent: navigator.userAgent.substring(0, 100) // Truncated for privacy
+    };
+  }
+
+  extractScripts() {
+    const scripts = [];
+    document.querySelectorAll('script').forEach(script => {
+      if (script.src) {
+        scripts.push({
+          src: script.src,
+          type: script.type || 'text/javascript'
+        });
+      }
+    });
+    return scripts.slice(0, 10);
+  }
+
+  extractStyles() {
+    const styles = [];
+    document.querySelectorAll('link[rel="stylesheet"], style').forEach(style => {
+      if (style.href) {
+        styles.push({ href: style.href, type: 'external' });
+      } else if (style.textContent) {
+        styles.push({ 
+          type: 'inline', 
+          content: style.textContent.substring(0, 200) + '...' 
+        });
+      }
+    });
+    return styles.slice(0, 10);
   }
 }
 

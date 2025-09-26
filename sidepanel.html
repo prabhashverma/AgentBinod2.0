@@ -35,7 +35,7 @@
       <div class="chat-input-wrapper">
         <textarea 
           id="chatInput" 
-          placeholder="Type your message here... (e.g., 'Click the login button', 'Search for products', 'Fill out this form')"
+          placeholder="Type your message here... (e.g., 'What is this page about?', 'Summarize this article', 'Find all the links', 'Explain this concept', 'Click the login button')"
           rows="3"
         ></textarea>
         <button id="sendMessage" class="send-button">
@@ -45,10 +45,12 @@
       
       <!-- Quick Actions -->
       <div class="quick-actions">
+        <button class="quick-action-btn" data-action="summarize this page">Summarize</button>
+        <button class="quick-action-btn" data-action="analyze the content">Analyze</button>
+        <button class="quick-action-btn" data-action="what is this page about?">What's This?</button>
+        <button class="quick-action-btn" data-action="find all links">Find Links</button>
         <button class="quick-action-btn" data-action="click login button">Click Login</button>
         <button class="quick-action-btn" data-action="search for">Search</button>
-        <button class="quick-action-btn" data-action="fill out form">Fill Form</button>
-        <button class="quick-action-btn" data-action="extract text">Extract Text</button>
       </div>
     </div>
 
@@ -61,12 +63,7 @@
       <div class="settings-content" id="settingsContent">
         <div class="setting-group">
           <label class="setting-label">
-            <input type="checkbox" id="autoApprove" />
-            Auto-approve safe actions
-          </label>
-          <label class="setting-label">
-            <input type="checkbox" id="requireConfirmation" checked />
-            Require confirmation for actions
+            <span class="setting-info">Actions execute immediately without confirmation</span>
           </label>
         </div>
         <div class="setting-group">

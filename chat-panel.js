@@ -26,8 +26,6 @@ class ChatInterface {
     this.settingsContent = document.getElementById('settingsContent');
     
     // Control elements
-    this.autoApprove = document.getElementById('autoApprove');
-    this.requireConfirmation = document.getElementById('requireConfirmation');
     this.checkModelStatus = document.getElementById('checkModelStatus');
     this.retryInitialization = document.getElementById('retryInitialization');
     this.clearChat = document.getElementById('clearChat');
@@ -135,6 +133,23 @@ class ChatInterface {
     try {
       // Get current page context
       const pageContext = await this.getPageContext();
+      console.log('Page context received:', {
+        title: pageContext.title,
+        url: pageContext.url,
+        pageType: pageContext.pageType,
+        contentLength: pageContext.content?.length || 0
+      });
+      
+      // Show detailed page content in alert for debugging
+      const contentPreview = pageContext.content ? 
+        pageContext.content.substring(0, 500) + (pageContext.content.length > 500 ? '...' : '') : 
+        'No content available';
+      
+      const fullTextPreview = pageContext.fullText ? 
+        pageContext.fullText.substring(0, 300) + (pageContext.fullText.length > 300 ? '...' : '') : 
+        'No full text available';
+      
+      alert(`PAGE CONTENT READ:\n\nTitle: ${pageContext.title}\nURL: ${pageContext.url}\nPage Type: ${pageContext.pageType}\nContent Length: ${pageContext.content?.length || 0}\nFull Text Length: ${pageContext.fullText?.length || 0}\n\nMain Content:\n${contentPreview}\n\nFull Text:\n${fullTextPreview}`);
       
       // Process with AI
       const response = await this.llmManager.generateResponse(message, pageContext);
@@ -165,25 +180,64 @@ class ChatInterface {
       if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (tab && chrome.tabs.sendMessage) {
-          const response = await chrome.tabs.sendMessage(tab.id, { type: 'GET_PAGE_OBSERVATION' });
-          return response?.observation || {};
+          // Request comprehensive page content from the main tab
+          const response = await chrome.tabs.sendMessage(tab.id, { 
+            type: 'GET_COMPREHENSIVE_PAGE_CONTENT' 
+          });
+          
+          if (response?.content) {
+            console.log('Got page context from main tab:', response.content.title);
+            return response.content;
+          }
         }
       }
     } catch (error) {
       console.log('Could not get page context:', error.message);
     }
     
+    // Fallback - this should not be used for the main webpage
+    console.warn('Using fallback page context - this may not be accurate');
     return {
-      title: document.title || 'Unknown Page',
-      url: window.location?.href || 'Unknown URL',
-      keyElements: []
+      title: 'Unknown Page',
+      url: 'Unknown URL',
+      keyElements: [],
+      content: '',
+      summary: ''
     };
   }
 
   showAIResponse(response, originalMessage) {
-    const { action, target, reasoning, safety_level, confidence } = response;
+    const { action, target, reasoning, safety_level, confidence, summary, content_analysis, answer, explanation, found_items } = response;
     
-    // Create response message
+    // Handle different types of responses
+    if (action === 'summarize' || action === 'analyze' || action === 'answer' || action === 'explain' || action === 'find') {
+      // Content analysis/summarization response
+      let responseText = '';
+      
+      if (answer) {
+        responseText += `${answer}\n\n`;
+      } else if (summary) {
+        responseText += `${summary}\n\n`;
+      } else if (content_analysis) {
+        responseText += `${content_analysis}\n\n`;
+      } else if (explanation) {
+        responseText += `${explanation}\n\n`;
+      } else if (found_items) {
+        responseText += `${found_items}\n\n`;
+      } else {
+        // Fallback: use reasoning if no specific content field is populated
+        responseText = `Based on the page content: ${reasoning}\n\n`;
+      }
+      
+      // Add confidence and safety info only if we have actual content
+      if (responseText.trim()) {
+        responseText += `*Confidence: ${Math.round(confidence * 100)}% | Safety: ${safety_level}*`;
+        this.addMessage('assistant', responseText);
+        return;
+      }
+    }
+    
+    // Standard action response
     let responseText = `I understand you want me to "${originalMessage}".\n\n`;
     responseText += `**Action:** ${action}\n`;
     responseText += `**Target:** ${target}\n`;
@@ -193,41 +247,10 @@ class ChatInterface {
     
     this.addMessage('assistant', responseText);
     
-    // Show action controls if needed
-    if (this.requireConfirmation.checked && safety_level !== 'safe') {
-      this.showActionControls(response);
-    } else if (this.autoApprove.checked && safety_level === 'safe') {
-      this.executeAction(response);
-    } else {
-      this.showActionControls(response);
-    }
+    // Auto-execute actions immediately (no confirmation needed)
+    this.executeAction(response);
   }
 
-  showActionControls(response) {
-    const actionMessage = document.createElement('div');
-    actionMessage.className = 'action-message';
-    actionMessage.innerHTML = `
-      <div class="action-title">Proposed Action</div>
-      <div class="action-details">
-        <strong>${response.action}</strong> on <strong>${response.target}</strong>
-        <br>${response.reasoning}
-      </div>
-      <div class="action-controls">
-        <button class="approve-btn" onclick="chatInterface.executeAction(${JSON.stringify(response).replace(/"/g, '&quot;')})">
-          ✓ Approve & Execute
-        </button>
-        <button class="reject-btn" onclick="chatInterface.rejectAction()">
-          ✗ Reject
-        </button>
-        <button class="modify-btn" onclick="chatInterface.modifyAction()">
-          ✏️ Modify
-        </button>
-      </div>
-    `;
-    
-    this.chatMessages.appendChild(actionMessage);
-    this.scrollToBottom();
-  }
 
   executeAction(response) {
     this.addMessage('assistant', `✅ Executing action: ${response.action} on ${response.target}`);
@@ -238,13 +261,6 @@ class ChatInterface {
     }, 1000);
   }
 
-  rejectAction() {
-    this.addMessage('assistant', '❌ Action rejected. What would you like me to do instead?');
-  }
-
-  modifyAction() {
-    this.addMessage('assistant', 'Please provide more details about what you\'d like me to do differently.');
-  }
 
   addMessage(type, text) {
     const messageDiv = document.createElement('div');

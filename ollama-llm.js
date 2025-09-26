@@ -136,37 +136,146 @@ class OllamaLLMManager {
   createWebAutomationPrompt(task, pageContext) {
     const elements = pageContext.keyElements || [];
     const visibleElements = pageContext.visibleElements || [];
+    const pageContent = pageContext.content || '';
+    const fullText = pageContext.fullText || '';
     
-    let prompt = `You are an AI assistant that helps users interact with web pages. Analyze the user's request and propose the best action.
+    // Determine if this is a content question or an action request
+    const isContentQuestion = this.isContentQuestion(task);
+    
+    let prompt = `You are an AI assistant that helps users interact with web pages and answer questions about page content. 
+
+IMPORTANT: You can ONLY use information that is explicitly visible on the webpage. You cannot make up, infer, or assume any information not directly stated on the page. If information is not clearly visible, say "This information is not visible on the page."
 
 USER REQUEST: "${task}"
 
 PAGE CONTEXT:
 - Title: ${pageContext.title || 'Unknown'}
 - URL: ${pageContext.url || 'Unknown'}
-- Interactive Elements Found: ${visibleElements.length}
+- Page Type: ${pageContext.pageType || 'general'}
+- Language: ${pageContext.language || 'en'}
+- Word Count: ${pageContext.wordCount || 0}
+- Reading Time: ${pageContext.readingTime || 0} minutes
+- Total DOM Elements: ${pageContext.domStructure?.totalElements || 0}
+- Viewport: ${pageContext.viewport?.width || 0}x${pageContext.viewport?.height || 0}
 
-AVAILABLE ELEMENTS:
+AVAILABLE INTERACTIVE ELEMENTS:
 ${elements.map(el => `- ${el.type || el.tagName}: "${el.description || el.text || 'Element'}"`).join('\n')}
 
-RESPOND IN THIS EXACT JSON FORMAT:
+PAGE STRUCTURE:
+${pageContext.headings ? pageContext.headings.map(h => `- H${h.level}: ${h.text}`).join('\n') : 'No headings found'}
+
+FORMS ON PAGE:
+${pageContext.forms ? pageContext.forms.map(f => `- Form: ${f.inputs.length} fields, Submit: "${f.submitButton}"`).join('\n') : 'No forms found'}
+
+TABLES ON PAGE:
+${pageContext.tables ? pageContext.tables.map(t => `- Table: ${t.headers.join(', ')}`).join('\n') : 'No tables found'}
+
+MAIN CONTENT:
+${pageContent ? pageContent.substring(0, 1500) + (pageContent.length > 1500 ? '...' : '') : 'No main content available'}
+
+FULL PAGE TEXT (for comprehensive analysis):
+${fullText ? fullText.substring(0, 4000) + (fullText.length > 4000 ? '...' : '') : 'No full text available'}
+
+ALL VISIBLE TEXT (organized by importance):
+${pageContext.allVisibleText ? pageContext.allVisibleText.substring(0, 2000) + (pageContext.allVisibleText.length > 2000 ? '...' : '') : 'No visible text available'}
+
+DOM STRUCTURE ANALYSIS:
+- Total Elements: ${pageContext.domStructure?.totalElements || 0}
+- Element Types: ${pageContext.domStructure?.elementTypes ? Object.keys(pageContext.domStructure.elementTypes).slice(0, 10).join(', ') : 'Unknown'}
+- CSS Classes Found: ${pageContext.cssClasses ? pageContext.cssClasses.slice(0, 10).join(', ') : 'None'}
+- Data Attributes: ${pageContext.dataAttributes ? pageContext.dataAttributes.slice(0, 5).join(', ') : 'None'}
+
+${isContentQuestion ? 
+`THIS IS A CONTENT QUESTION - ANSWER DIRECTLY:
+The user is asking a question about the page content. Provide a direct, helpful answer using ONLY the page information above.
+
+CRITICAL: Only use information that is explicitly visible on the page. Do not make up, infer, or assume any information. If you cannot find the information on the page, say "This information is not visible on the page."
+
+RESPOND IN THIS JSON FORMAT:
 {
-  "action": "click|type|search|extract|scroll|navigate",
+  "action": "answer",
+  "target": "page content",
+  "reasoning": "User asked a question about the page content",
+  "safety_level": "safe",
+  "confidence": 0.95,
+  "answer": "Your direct answer to the user's question based ONLY on what is visible on the page"
+}` : 
+`THIS IS AN ACTION REQUEST - PROPOSE AN ACTION:
+The user wants to perform an action on the page. Analyze the request and propose the appropriate action.
+
+RESPOND IN THIS JSON FORMAT:
+{
+  "action": "click|type|search|extract|scroll|navigate|summarize|analyze|explain|find",
   "target": "specific element or description",
   "reasoning": "detailed explanation of why this action is appropriate",
   "safety_level": "safe|moderate|dangerous",
   "confidence": 0.95,
-  "suggested_text": "text to type if action is 'type'"
-}
+  "suggested_text": "text to type if action is 'type'",
+  "summary": "brief summary of page content (if action is 'summarize')",
+  "content_analysis": "detailed analysis of page content (if action is 'analyze')",
+  "explanation": "detailed explanation (if action is 'explain')",
+  "found_items": "list of found items (if action is 'find')"
+}`}
 
 SAFETY GUIDELINES:
-- safe: Viewing, clicking buttons, filling forms
+- safe: Viewing, clicking buttons, filling forms, summarizing content
 - moderate: Submitting forms, navigating away
 - dangerous: Deleting data, making purchases, sensitive actions
+
+CONTENT QUESTION EXAMPLES:
+- "What is this page about?" → Direct answer about page content
+- "What is the URL of this page?" → Direct answer: "The URL is [URL]"
+- "What are the main topics?" → Direct answer listing topics from content
+- "How much does it cost?" → Direct answer from page content
+- "What features are mentioned?" → Direct answer listing features
+
+ACTION REQUEST EXAMPLES:
+- "Click the login button" → Action: click, Target: login button
+- "Fill out the form" → Action: type, Target: form fields
+- "Search for products" → Action: search, Target: search functionality
+
+CRITICAL RESPONSE GUIDELINES:
+- ONLY use information that is explicitly visible on the page
+- NEVER make up, infer, or assume information not directly stated
+- If information is not clearly visible on the page, say "This information is not visible on the page"
+- Quote directly from the page content when possible
+- Be conservative - if you're not 100% certain, say so
+- For content questions: Always use action "answer" and provide direct answers
+- For action requests: Use appropriate action type and target
+- ALWAYS populate the "answer" field for content questions
 
 Be specific about the target element and provide clear reasoning. Confidence should be high (0.8+) if you're certain, lower if unsure.`;
 
     return prompt;
+  }
+
+  isContentQuestion(task) {
+    const questionWords = [
+      'what', 'where', 'when', 'why', 'how', 'who', 'which',
+      'is', 'are', 'was', 'were', 'do', 'does', 'did', 'can', 'could',
+      'will', 'would', 'should', 'tell', 'explain', 'describe', 'summarize'
+    ];
+    
+    const actionWords = [
+      'click', 'type', 'fill', 'submit', 'search', 'navigate', 'scroll',
+      'press', 'enter', 'select', 'choose', 'open', 'close'
+    ];
+    
+    const taskLower = task.toLowerCase();
+    
+    // Check if it starts with a question word or contains question indicators
+    const hasQuestionWords = questionWords.some(word => 
+      taskLower.startsWith(word + ' ') || taskLower.includes(' ' + word + ' ')
+    );
+    
+    // Check if it contains action words
+    const hasActionWords = actionWords.some(word => taskLower.includes(word));
+    
+    // Check for question marks
+    const hasQuestionMark = task.includes('?');
+    
+    // If it has question words or question marks and no action words, it's likely a content question
+    return (hasQuestionWords || hasQuestionMark) && !hasActionWords;
   }
 
   async callOllamaAPI(prompt) {
@@ -209,7 +318,12 @@ Be specific about the target element and provide clear reasoning. Confidence sho
           reasoning: parsed.reasoning || 'Based on analysis of the page and task.',
           safety_level: parsed.safety_level || 'safe',
           confidence: Math.max(0, Math.min(1, parsed.confidence || 0.8)),
-          suggested_text: parsed.suggested_text || ''
+          suggested_text: parsed.suggested_text || '',
+          summary: parsed.summary || '',
+          content_analysis: parsed.content_analysis || '',
+          answer: parsed.answer || '',
+          explanation: parsed.explanation || '',
+          found_items: parsed.found_items || ''
         };
       }
       
