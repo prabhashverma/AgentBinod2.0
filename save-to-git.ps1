@@ -24,3 +24,4 @@ git push
 Write-Host "`n✅ Git operations completed!" -ForegroundColor Green
 Write-Host "`nPress any key to continue..." -ForegroundColor Magenta
 $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+

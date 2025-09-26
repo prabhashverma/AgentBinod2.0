@@ -52,3 +52,4 @@ Write-Host "3. Check your browser extension" -ForegroundColor White
 
 Write-Host "`nPress any key to exit..." -ForegroundColor Magenta
 $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+
