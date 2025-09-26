@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Agent</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>🤖 AI Agent</h1>
+      <div class="status-indicator" id="statusIndicator">
+        <span class="status-dot"></span>
+        <span class="status-text">Ready</span>
+      </div>
+    </header>
+
+    <div class="task-section">
+      <h2>Task Input</h2>
+      <textarea 
+        id="taskInput" 
+        placeholder="Describe what you want the AI agent to do on this page..."
+        rows="3"
+      ></textarea>
+      <div class="button-group">
+        <button id="startAgent" class="btn btn-primary">Start Agent</button>
+        <button id="stopAgent" class="btn btn-secondary" disabled>Stop Agent</button>
+        <button id="clearTask" class="btn btn-outline">Clear</button>
+      </div>
+    </div>
+
+    <div class="observation-section">
+      <h2>Current Observation</h2>
+      <div class="observation-box" id="observationBox">
+        <div class="observation-placeholder">
+          Click "Start Agent" to begin observing the page
+        </div>
+      </div>
+      <div class="observation-controls">
+        <button id="refreshObservation" class="btn btn-small">Refresh</button>
+        <button id="highlightElements" class="btn btn-small">Highlight Elements</button>
+      </div>
+    </div>
+
+    <div class="reasoning-section">
+      <h2>AI Reasoning</h2>
+      <div class="reasoning-box" id="reasoningBox">
+        <div class="reasoning-placeholder">
+          AI reasoning will appear here...
+        </div>
+      </div>
+    </div>
+
+    <div class="action-section">
+      <h2>Proposed Action</h2>
+      <div class="action-box" id="actionBox">
+        <div class="action-placeholder">
+          No action proposed yet
+        </div>
+      </div>
+      <div class="action-controls" id="actionControls" style="display: none;">
+        <button id="approveAction" class="btn btn-success">✓ Approve</button>
+        <button id="rejectAction" class="btn btn-danger">✗ Reject</button>
+        <button id="modifyAction" class="btn btn-warning">✏️ Modify</button>
+      </div>
+    </div>
+
+    <div class="safety-section">
+      <h2>Safety & Consent</h2>
+      <div class="safety-controls">
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoApprove" />
+          Auto-approve safe actions
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="requireConfirmation" checked />
+          Require confirmation for all actions
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="logActions" checked />
+          Log all actions
+        </label>
+      </div>
+      <div class="safety-stats">
+        <div class="stat">
+          <span class="stat-label">Actions Taken:</span>
+          <span class="stat-value" id="actionCount">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Success Rate:</span>
+          <span class="stat-value" id="successRate">100%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="log-section">
+      <h2>Activity Log</h2>
+      <div class="log-box" id="logBox">
+        <div class="log-entry">System initialized</div>
+      </div>
+      <button id="clearLog" class="btn btn-small">Clear Log</button>
+    </div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

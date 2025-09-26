@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "AI Agent Side Panel",
+  "version": "1.0.0",
+  "description": "An AI agent that can observe and interact with web pages through a side panel interface",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "sidePanel",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background-simple.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["debug.js", "ai-reasoning.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open AI Agent"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["overlay.css", "overlay.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

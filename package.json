@@ -1,0 +1,33 @@
+{
+  "name": "ai-agent-chrome-extension",
+  "version": "1.0.0",
+  "description": "A Chrome Extension side panel that acts as an AI agent capable of observing and interacting with web pages",
+  "main": "background.js",
+  "scripts": {
+    "lint": "eslint *.js",
+    "test": "echo \"Tests not yet implemented\" && exit 0",
+    "build": "echo \"Build process not yet implemented\" && exit 0",
+    "dev": "echo \"Load extension in Chrome as unpacked extension\" && exit 0"
+  },
+  "keywords": [
+    "chrome-extension",
+    "ai-agent",
+    "automation",
+    "web-scraping",
+    "dom-interaction",
+    "side-panel"
+  ],
+  "author": "AI Agent Extension Team",
+  "license": "MIT",
+  "devDependencies": {
+    "eslint": "^8.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/ai-agent-chrome-extension.git"
+  },
+  "bugs": {
+    "url": "https://github.com/your-username/ai-agent-chrome-extension/issues"
+  },
+  "homepage": "https://github.com/your-username/ai-agent-chrome-extension#readme"
+}
