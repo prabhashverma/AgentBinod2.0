@@ -62,3 +62,18 @@ jspm_packages/
 # Temporary files
 tmp/
 temp/
+
+# Executable files
+OllamaSetup.exe
+*.exe
+
+# Test and temporary files
+TestFilePlease
+hot
+how*
+*.tmp
+*.temp
+
+# Git command outputs accidentally saved as files
+*git*
+*status*
