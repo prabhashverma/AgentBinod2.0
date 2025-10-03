@@ -1,15 +1,17 @@
-# AI Agent Chrome Extension
+# AgentBinod 2.0
 
-A Chrome Extension side panel that acts as an intelligent AI agent capable of observing web pages, understanding user tasks, and performing automated actions with full user consent and safety guardrails.
+An intelligent AI-powered Chrome extension that acts as your personal web assistant. AgentBinod uses Ollama local LLM to observe web pages, understand your tasks, and perform automated actions with full user consent and safety guardrails.
 
 ## 🎯 Features
 
 ### Core Capabilities
+- **Local LLM Integration**: Powered by Ollama for privacy-focused AI assistance
 - **Visual Understanding**: Observes DOM structure and identifies interactive elements
 - **Smart Reasoning**: AI-powered task analysis and action proposal
 - **Automated Actions**: Click, type, scroll, navigate, and extract information
 - **Safety First**: Built-in guardrails and user confirmation for all actions
 - **Real-time Feedback**: Visual overlays and comprehensive logging
+- **CORS Proxy**: Built-in proxy server for seamless Ollama communication
 
 ### User Interface
 - **Side Panel**: Clean, modern interface accessible from browser toolbar

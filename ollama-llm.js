@@ -2,11 +2,13 @@
 class OllamaLLMManager {
   constructor() {
     this.baseUrl = 'http://localhost:11434';
-    this.modelName = 'gemma3'; // Using Gemma3 model
+    this.proxyUrl = 'http://localhost:3000'; // CORS proxy fallback
+    this.modelName = 'llama3.2:3b'; // Using Llama3.2 3B model (faster)
     this.isInitialized = false;
     this.isLoading = false;
     this.availableModels = [];
     this.conversationHistory = [];
+    this.useProxy = false; // Will be set to true if direct connection fails
   }
 
   async initialize() {
@@ -50,23 +52,38 @@ class OllamaLLMManager {
   }
 
   async checkOllamaStatus() {
+    // Skip direct connection test since it will fail due to CORS from file://
+    // Go directly to proxy connection
     try {
-      const response = await fetch(`${this.baseUrl}/api/tags`, {
+      console.log("Testing proxy connection to Ollama...");
+      const response = await fetch(`${this.proxyUrl}/api/tags`, {
         method: 'GET',
+        mode: 'cors',
         headers: {
           'Content-Type': 'application/json',
         }
       });
-      return response.ok;
+      
+      console.log(`Proxy response status: ${response.status}`);
+      
+      if (response.ok) {
+        this.useProxy = true;
+        console.log("✅ Ollama is running and accessible via proxy");
+        return true;
+      } else {
+        console.log(`❌ Proxy returned ${response.status}: ${response.statusText}`);
+        return false;
+      }
     } catch (error) {
-      console.log("Ollama not available:", error.message);
+      console.log(`❌ Proxy connection failed: ${error.message}`);
       return false;
     }
   }
 
   async loadAvailableModels() {
     try {
-      const response = await fetch(`${this.baseUrl}/api/tags`);
+      const url = this.useProxy ? this.proxyUrl : this.baseUrl;
+      const response = await fetch(`${url}/api/tags`);
       const data = await response.json();
       this.availableModels = data.models || [];
       
@@ -112,7 +129,21 @@ class OllamaLLMManager {
     }
   }
 
-        async generateResponse(task, pageContext) {
+        async sendMessage(message) {
+    if (!this.isInitialized) {
+      throw new Error("LLM not initialized. Please ensure Ollama is running.");
+    }
+    
+    try {
+      const response = await this.callOllamaAPI(message);
+      return response.response || response.message || response;
+    } catch (error) {
+      console.error("Ollama API error:", error);
+      throw error;
+    }
+  }
+
+  async generateResponse(task, pageContext) {
           if (!this.isInitialized) {
             throw new Error("LLM not initialized. Please ensure Ollama is running.");
           }
@@ -341,8 +372,10 @@ Be specific about the target element and provide clear reasoning. Confidence sho
   }
 
   async callOllamaAPI(prompt) {
-    const response = await fetch(`${this.baseUrl}/api/generate`, {
+    const url = this.useProxy ? this.proxyUrl : this.baseUrl;
+    const response = await fetch(`${url}/api/generate`, {
       method: 'POST',
+      mode: 'cors',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -517,8 +550,10 @@ Be specific about what you can actually see in the image. If something is not cl
     // Convert data URL to base64
     const base64Data = imageDataURL.split(',')[1];
     
-    const response = await fetch(`${this.baseUrl}/api/generate`, {
+    const url = this.useProxy ? this.proxyUrl : this.baseUrl;
+    const response = await fetch(`${url}/api/generate`, {
       method: 'POST',
+      mode: 'cors',
       headers: {
         'Content-Type': 'application/json',
       },

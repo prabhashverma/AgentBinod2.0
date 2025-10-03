@@ -1,7 +1,7 @@
 {
-  "name": "ai-agent-chrome-extension",
-  "version": "1.0.0",
-  "description": "A Chrome Extension side panel that acts as an AI agent capable of observing and interacting with web pages",
+  "name": "agentbinod",
+  "version": "2.0.0",
+  "description": "AgentBinod - An intelligent AI agent Chrome extension with Ollama integration",
   "main": "background.js",
   "scripts": {
     "lint": "eslint *.js",
@@ -17,17 +17,23 @@
     "dom-interaction",
     "side-panel"
   ],
-  "author": "AI Agent Extension Team",
+  "author": "AgentBinod Team",
   "license": "MIT",
   "devDependencies": {
     "eslint": "^8.0.0"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/ai-agent-chrome-extension.git"
+    "url": "https://github.com/your-username/AgentBinod.git"
   },
   "bugs": {
-    "url": "https://github.com/your-username/ai-agent-chrome-extension/issues"
+    "url": "https://github.com/your-username/AgentBinod/issues"
   },
-  "homepage": "https://github.com/your-username/ai-agent-chrome-extension#readme"
+  "homepage": "https://github.com/your-username/AgentBinod#readme",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "http-proxy-middleware": "^3.0.5",
+    "node-fetch": "^3.3.2"
+  }
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "AI Agent Side Panel",
-  "version": "1.0.0",
-  "description": "An AI agent that can observe and interact with web pages through a side panel interface",
+  "name": "AgentBinod",
+  "version": "2.0.0",
+  "description": "AgentBinod - An intelligent AI agent that can observe and interact with web pages through a side panel interface",
   "permissions": [
     "activeTab",
     "storage",
@@ -15,12 +15,12 @@
     "http://localhost:11434/*"
   ],
   "background": {
-    "service_worker": "background-simple.js"
+    "service_worker": "background.js"
   },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["ai-reasoning.js", "content.js"],
+      "js": ["ai-reasoning.js", "content.js", "openai-operator.js", "operator-integration.js"],
       "run_at": "document_idle"
     }
   ],
